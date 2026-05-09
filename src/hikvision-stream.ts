@@ -728,8 +728,11 @@ export class HikvisionStreamingDelegate implements HomebridgeStreamingDelegate {
       // Configure our audio parameters.
       ffmpegArgs.push(
 
-        // Take advantage of the higher fidelity potentially available to us from the Opus track in the RTSP stream. The livestream API only provides an AAC track.
-        "-map", useTsb ? "0:a:0?" : "0:a:1?",
+        // Hikvision RTSP exposes audio as the 1st audio stream (overall index
+        // 0:1 = audio index 0). Original HBUP logic was for UniFi which exposed
+        // an Opus track at audio index 1 alongside AAC at index 0; we always
+        // use 0:a:0 (the camera's only audio track, typically G.711 PCMA).
+        "-map", "0:a:0?",
         ...this.ffmpegOptions.audioEncoder(),
         "-flags", "+global_header",
         "-profile:a", "38",
