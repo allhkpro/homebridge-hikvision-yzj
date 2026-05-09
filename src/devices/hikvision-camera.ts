@@ -1144,12 +1144,10 @@ export class HikvisionCamera extends HikvisionDevice {
   // Configure HomeKit Secure Video support.
   private configureHksv(): boolean {
 
-    // If we've enabled RTSP-based HKSV recording, warn that this is unsupported.
-    if(this.hasFeature("Debug.Video.HKSV.UseRtsp")) {
-
-      this.log.warn("Enabling RTSP-based HKSV events are for debugging purposes only and unsupported." +
-        " It consumes more resources on both the Protect controller and the system running HBUP.");
-    }
+    // RTSP-based HKSV is the only supported path on Hikvision (no UniFi
+    // WebSocket livestream API equivalent). This log fires once at startup at
+    // debug level so it doesn't spam restart cycles.
+    this.log.debug("HKSV: using direct RTSP timeshift (Hikvision has no WebSocket livestream API).");
 
     // If we have smart motion events enabled, let's warn the user that things will not work quite the way they expect.
     if(this.isHksvCapable && this.hints.smartDetect) {
