@@ -73,7 +73,7 @@ export const PROTECT_RPI_GPU_MINIMUM = 128;
 export const PROTECT_SNAPSHOT_CACHE_MAXAGE = 90;
 
 // Bitrate, in kilobits per second, to use when transcoding to local clients.
-export const PROTECT_TRANSCODE_BITRATE = 2000;
+export const PROTECT_TRANSCODE_BITRATE = 4000;
 
 // Default interval, in hours, for scheduled NVR reboots when enabled.
 export const PROTECT_NVR_REBOOT_INTERVAL = 6;

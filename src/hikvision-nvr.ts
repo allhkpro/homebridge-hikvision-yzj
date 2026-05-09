@@ -164,6 +164,19 @@ export class HikvisionNvr {
     // Assign our name if the user hasn't explicitly specified a preference.
     this.name = this.config.name ?? this.ufpApi.name;
 
+    // For single-IPC deployments (1 camera == its own NVR), propagate the
+    // user-supplied config name into the bootstrap so HomeKit shows e.g.
+    // "客厅摄像头" instead of the firmware default "IP CAMERA".
+    if(this.config.name) {
+
+      this.ufp.name = this.config.name;
+
+      if(bootstrap.cameras.length === 1) {
+
+        bootstrap.cameras[0].name = this.config.name;
+      }
+    }
+
     // Hikvision compatibility check. We require the device to identify as one
     // of the supported categories (IPCamera / NVR / DVR). Anything else is
     // either a misconfigured ISAPI endpoint or an unsupported product line.

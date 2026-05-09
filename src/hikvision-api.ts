@@ -541,8 +541,12 @@ export function defaultFeatureFlags(): HikvisionCameraConfig["featureFlags"] {
 
   return {
 
-    audio: [],
-    audioCodecs: [],
+    // Hikvision IPCs (DS-2CD-* / DS-KB-* / DS-2DE-*) all have built-in mic by
+    // default. Stream 101's <Audio><enabled>true</enabled> with G.711 alaw is
+    // standard. We default mic on; HBUP `Disable.Audio` feature option lets
+    // users opt out. ACI codecs match what Hikvision's RTSP feed supports.
+    audio: [ "talk" ],
+    audioCodecs: [ "aac", "g711a", "g711u" ],
     canAdjustIrLeds: false,
     canMagicZoom: false,
     canOpticalZoom: false,
@@ -565,7 +569,7 @@ export function defaultFeatureFlags(): HikvisionCameraConfig["featureFlags"] {
     hasLineIn: false,
     hasLuxCheck: false,
     hasIcrSensitivity: false,
-    hasMic: false,
+    hasMic: true,
     hasMotionZones: false,
     hasNfc: false,
     hasPackageCamera: false,
@@ -1035,13 +1039,16 @@ export class HikvisionApi extends EventEmitter {
 
     let cameras: HikvisionCameraConfig[];
 
-    // Single IPC short-circuit.
+    // Single IPC short-circuit. We use `nvr.name` (which the NVR layer sets
+    // to the user's `config.controllers[].name` if provided, falling back to
+    // `nvr.deviceName`) so a meaningful "客厅摄像头" shows up in HomeKit
+    // instead of the firmware default "IP CAMERA".
     if(nvr.videoInputPortNum <= 1 && /IPCamera|IP camera|IPC|IPDome/i.test(nvr.deviceType)) {
 
       cameras = [defaultCameraConfig({
 
         id: "1",
-        name: nvr.deviceName || nvr.model || `Camera ${nvr.serialNumber}`,
+        name: nvr.name || nvr.deviceName || nvr.model || `Camera ${nvr.serialNumber}`,
         online: true,
         model: nvr.model,
         mac: nvr.macAddress,
