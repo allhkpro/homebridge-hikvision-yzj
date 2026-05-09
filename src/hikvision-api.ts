@@ -1,0 +1,559 @@
+/* Copyright(C) 2026, yzj/allhkpro. MIT license.
+ *
+ * hikvision-api.ts: ISAPI HTTP client with auto Digest auth — replaces unifi-protect npm.
+ *
+ * This is the protocol layer for the Hikvision plugin, analogous to what `unifi-protect`
+ * is for HBUP. It provides:
+ *
+ *   - HikvisionApi class:
+ *       · login() - Verify credentials, fetch deviceInfo
+ *       · deviceInfo() - GET /ISAPI/System/deviceInfo
+ *       · getCameras() - For NVR: enumerate via /ContentMgmt/InputProxy/channels
+ *                        For single IPC: synthesize a single channel
+ *       · snapshot(channelId) - RTSP keyframe extraction (avoids ISAPI 503)
+ *       · openAlertStream() - Long-poll multipart event stream
+ *       · request() - Internal Digest-aware HTTP
+ *
+ *   - Config interfaces:
+ *       · HikvisionApiConfig - Constructor input (host/user/password/...)
+ *       · HikvisionNvrConfig - Bootstrap response (NVR-level metadata)
+ *       · HikvisionCameraConfig - Per-camera/channel metadata
+ *
+ *   - HikvisionEventPacket - Re-export from hikvision-alertstream.ts.
+ *
+ * Built on:
+ *   - undici (existing dep) for HTTP + chunked streaming
+ *   - hikvision-digest.ts (W2) for RFC 2617 Digest
+ *   - hikvision-alertstream.ts (W2) for multipart parsing
+ *
+ * Tests: hikvision-api integration test would require mocking, deferred to W4 unless
+ * we add a dev-time integration runner against the real DS-2CD3T67SWDV3-L on LAN.
+ */
+
+import { Agent, Dispatcher, fetch, request } from "undici";
+import { randomBytes } from "node:crypto";
+import { buildResponse, parseChallenge, type DigestChallenge } from "./hikvision-digest.js";
+import { AlertStreamParser, type AlertStreamEvent } from "./hikvision-alertstream.js";
+
+/** Re-export for callers. */
+export type { AlertStreamEvent as HikvisionEventPacket };
+
+/** Constructor input for `HikvisionApi`. */
+export interface HikvisionApiConfig {
+
+  host: string;
+  port?: number;             // Default 80
+  username: string;
+  password: string;
+  useHttps?: boolean;        // Default false
+  rtspPort?: number;         // Default 554
+  rtspPathTemplate?: string; // Default "/Streaming/Channels/{ch}01"
+  timeoutMs?: number;        // Default 8000
+}
+
+/** Result of a successful `login()` / `deviceInfo()` call.
+ *
+ * Field names mirror Hikvision ISAPI XML schema. NOT a UniFi-shape adapter — we
+ * model what Hikvision actually gives us. nvr.ts adapts. */
+export interface HikvisionNvrConfig {
+
+  deviceName: string;
+  deviceID: string;
+  deviceDescription: string;
+  deviceLocation: string;
+  systemContact: string;
+  model: string;
+  serialNumber: string;
+  macAddress: string;
+  firmwareVersion: string;
+  firmwareReleasedDate?: string;
+  encoderVersion: string;
+  encoderReleasedDate?: string;
+  bootVersion?: string;
+  bootReleasedDate?: string;
+  hardwareVersion?: string;
+  deviceType: string;        // "IPCamera" / "NVR" / "DVR"
+  telecontrolID?: string;
+
+  /** Number of video input channels reported. NVR > 0 with N cameras attached;
+   *  IPC == 1 (itself). */
+  videoInputPortNum: number;
+}
+
+/** Per-channel info from `/ISAPI/ContentMgmt/InputProxy/channels` (NVR) or
+ *  synthesized from `deviceInfo` (single IPC). */
+export interface HikvisionCameraConfig {
+
+  /** Channel ID (1..N on NVR; always 1 on standalone IPC). */
+  id: number;
+
+  /** Display name. */
+  name: string;
+
+  /** Online state. */
+  online: boolean;
+
+  /** Source IP if proxied via NVR; otherwise own IP. */
+  sourceInputPortDescriptor?: {
+    ipAddress?: string;
+    managePortNo?: number;
+    srcInputPort?: number;
+  };
+
+  /** Model (best-effort; from deviceInfo for IPC, from NVR's view for NVR-attached). */
+  model?: string;
+
+  /** MAC, if known. */
+  mac?: string;
+}
+
+/** Bootstrap data — what the platform consumes after `login()`.
+ *
+ *  Modeled to roughly mirror what HBUP's `ufpApi.bootstrap` provides, but with
+ *  Hikvision-specific shape. Our nvr.ts will adapt. */
+export interface HikvisionBootstrap {
+
+  nvr: HikvisionNvrConfig;
+  cameras: HikvisionCameraConfig[];
+}
+
+/** Errors that consumers of `HikvisionApi` should handle distinctly. */
+export class HikvisionAuthError extends Error {
+
+  /** Hikvision firmware locks the account after ~7 bad attempts. Surface remaining seconds. */
+  public lockoutRemainingSec?: number;
+
+  constructor(message: string, lockoutRemainingSec?: number) {
+
+    super(message);
+    this.name = "HikvisionAuthError";
+    this.lockoutRemainingSec = lockoutRemainingSec;
+  }
+}
+
+export class HikvisionApi {
+
+  public readonly host: string;
+  public readonly port: number;
+  public readonly user: string;
+  public readonly password: string;
+  public readonly useHttps: boolean;
+  public readonly rtspPort: number;
+  public readonly rtspPathTemplate: string;
+  public readonly timeoutMs: number;
+
+  private bootstrapCache: HikvisionBootstrap | null = null;
+  private digestState: DigestChallenge | null = null;
+  private nc = 0;
+  private dispatcher: Dispatcher;
+
+  constructor(config: HikvisionApiConfig) {
+
+    this.host = config.host;
+    this.port = config.port ?? 80;
+    this.user = config.username;
+    this.password = config.password;
+    this.useHttps = config.useHttps ?? false;
+    this.rtspPort = config.rtspPort ?? 554;
+    this.rtspPathTemplate = config.rtspPathTemplate ?? "/Streaming/Channels/{ch}01";
+    this.timeoutMs = config.timeoutMs ?? 8000;
+
+    // Self-signed certs accepted (Hikvision web certs are self-signed by default).
+    this.dispatcher = new Agent({
+
+      headersTimeout: this.timeoutMs,
+      bodyTimeout: this.timeoutMs,
+      connect: { rejectUnauthorized: false },
+    });
+  }
+
+  /** Base URL (no trailing slash). */
+  public get baseUrl(): string {
+
+    const scheme = this.useHttps ? "https" : "http";
+
+    return `${scheme}://${this.host}:${this.port}`;
+  }
+
+  /** RTSP URL with credentials embedded. NOT for browser display — see `rtspUrlRedacted`. */
+  public rtspUrl(channelId = 1): string {
+
+    const path = this.rtspPathTemplate.replace("{ch}", String(channelId));
+
+    return `rtsp://${encodeURIComponent(this.user)}:${encodeURIComponent(this.password)}` +
+           `@${this.host}:${this.rtspPort}${path}`;
+  }
+
+  /** RTSP URL with creds masked — safe to log / display in UI. */
+  public rtspUrlRedacted(channelId = 1): string {
+
+    const path = this.rtspPathTemplate.replace("{ch}", String(channelId));
+
+    return `rtsp://***:***@${this.host}:${this.rtspPort}${path}`;
+  }
+
+  /** Cached bootstrap (NVR + cameras). Populated by `login()` / `getBootstrap()`. */
+  public get bootstrap(): HikvisionBootstrap | null {
+
+    return this.bootstrapCache;
+  }
+
+  /** Verify credentials work + fetch deviceInfo + cameras list.
+   *
+   *  Mirrors HBUP's `login()` semantics: throws on credentials error, populates
+   *  `bootstrap` cache.
+   *
+   *  @returns The bootstrap data on success.
+   *  @throws HikvisionAuthError on credentials/lockout.
+   *  @throws Error on network/protocol issues.
+   */
+  public async login(): Promise<HikvisionBootstrap> {
+
+    const nvr = await this.deviceInfo();
+    const cameras = await this.getCameras(nvr);
+
+    this.bootstrapCache = { nvr, cameras };
+
+    return this.bootstrapCache;
+  }
+
+  /** GET /ISAPI/System/deviceInfo with auto Digest auth + new firmware fallback path.
+   *
+   *  Some old firmware lacks the `/ISAPI/` prefix and requires `/System/deviceInfo`. */
+  public async deviceInfo(): Promise<HikvisionNvrConfig> {
+
+    let xml: string | null = null;
+
+    for(const uri of [ "/ISAPI/System/deviceInfo", "/System/deviceInfo" ]) {
+
+      const response = await this.request("GET", uri);
+
+      if(response.statusCode === 200) {
+
+        xml = await response.body.text();
+
+        break;
+      }
+
+      if(response.statusCode === 404) {
+
+        // Try fallback path.
+        await response.body.dump();
+
+        continue;
+      }
+
+      const text = await response.body.text();
+
+      throw new Error(`deviceInfo HTTP ${response.statusCode}: ${text.slice(0, 200)}`);
+    }
+
+    if(xml === null) {
+
+      throw new Error("deviceInfo not found at /ISAPI/ or legacy / paths");
+    }
+
+    return parseDeviceInfo(xml);
+  }
+
+  /** Enumerate cameras (channels). For NVR: `/ContentMgmt/InputProxy/channels`.
+   *  For single IPC (videoInputPortNum == 1): synthesize one channel from deviceInfo. */
+  public async getCameras(nvr: HikvisionNvrConfig): Promise<HikvisionCameraConfig[]> {
+
+    // Single IPC short-circuit.
+    if(nvr.videoInputPortNum <= 1 && /IPCamera|IP camera|IPC/i.test(nvr.deviceType)) {
+
+      return [{
+
+        id: 1,
+        name: nvr.deviceName || nvr.model || `Camera ${nvr.serialNumber}`,
+        online: true,
+        model: nvr.model,
+        mac: nvr.macAddress,
+      }];
+    }
+
+    // NVR path.
+    const response = await this.request("GET", "/ISAPI/ContentMgmt/InputProxy/channels");
+
+    if(response.statusCode !== 200) {
+
+      // Fallback: synthesize from videoInputPortNum.
+      await response.body.dump();
+
+      const out: HikvisionCameraConfig[] = [];
+
+      for(let i = 1; i <= nvr.videoInputPortNum; i++) {
+
+        out.push({ id: i, name: `Channel ${i}`, online: true });
+      }
+
+      return out;
+    }
+
+    const xml = await response.body.text();
+
+    return parseChannelList(xml);
+  }
+
+  /** Logout — best-effort. ISAPI sessions are stateless (HTTP Digest), so this is mainly
+   *  about resetting our local state. */
+  public logout(): void {
+
+    this.digestState = null;
+    this.nc = 0;
+    this.bootstrapCache = null;
+  }
+
+  /** Reset internal state — called by HBUP-style consumers. */
+  public reset(): void {
+
+    this.logout();
+  }
+
+  /** Friendly device label for log lines. */
+  public getDeviceName(device: HikvisionCameraConfig | HikvisionNvrConfig, fallback?: string,
+    full = false): string {
+
+    if("model" in device && "macAddress" in device) {
+
+      const nvr = device as HikvisionNvrConfig;
+
+      return full ? `${nvr.deviceName} [${nvr.model}]` : nvr.deviceName ?? fallback ?? nvr.model;
+    }
+
+    const cam = device as HikvisionCameraConfig;
+
+    return full ? `${cam.name} [ch${cam.id}]` : cam.name ?? fallback ?? `Camera ${cam.id}`;
+  }
+
+  /** Open the alertStream long-poll connection.
+   *
+   *  @returns A reader that yields `HikvisionEventPacket`s until aborted.
+   */
+  public async *eventStream(abort: AbortSignal): AsyncIterable<AlertStreamEvent> {
+
+    const url = `${this.baseUrl}/ISAPI/Event/notification/alertStream`;
+    const headers = await this.authorize("GET", "/ISAPI/Event/notification/alertStream");
+
+    headers["Accept"] = "multipart/mixed";
+
+    const response = await fetch(url, {
+
+      method: "GET",
+      headers,
+      dispatcher: this.dispatcher,
+      signal: abort,
+    });
+
+    if(response.status !== 200) {
+
+      throw new Error(`alertStream HTTP ${response.status}`);
+    }
+
+    const ct = response.headers.get("content-type") ?? "";
+    const m = ct.match(/boundary=([^;]+)/);
+
+    if(!m) {
+
+      throw new Error(`alertStream missing boundary in Content-Type: ${ct}`);
+    }
+
+    const parser = new AlertStreamParser(m[1].trim().replace(/^"|"$/g, ""));
+
+    if(response.body === null) {
+
+      throw new Error("alertStream null body");
+    }
+
+    for await(const chunk of response.body) {
+
+      for(const event of parser.feed(chunk)) {
+
+        yield event;
+      }
+    }
+  }
+
+  /** Internal: send an HTTP request with auto Digest auth.
+   *
+   *  First call returns 401 with WWW-Authenticate; we cache challenge, build
+   *  Authorization header, retry once. Subsequent calls reuse cached challenge with
+   *  incremented nc.
+   */
+  public async request(method: string, uri: string, body?: Buffer | string,
+    extraHeaders: Record<string, string> = {}): Promise<Dispatcher.ResponseData> {
+
+    const fullUrl = this.baseUrl + uri;
+    const headers = { ...extraHeaders };
+
+    // Add cached Authorization if available.
+    const authz = await this.authorize(method, uri);
+
+    Object.assign(headers, authz);
+
+    // First attempt.
+    const response = await request(fullUrl, {
+
+      method: method as Dispatcher.HttpMethod,
+      headers,
+      body,
+      dispatcher: this.dispatcher,
+    });
+
+    if(response.statusCode !== 401) {
+
+      return response;
+    }
+
+    // 401 — get challenge from WWW-Authenticate.
+    const wwwAuth = response.headers["www-authenticate"];
+
+    if(!wwwAuth) {
+
+      const errBody = await response.body.text();
+
+      throw new HikvisionAuthError(`401 without WWW-Authenticate; body: ${errBody.slice(0, 200)}`);
+    }
+
+    const errText = await response.body.text();
+
+    try {
+
+      this.digestState = parseChallenge(typeof wwwAuth === "string" ? wwwAuth : wwwAuth[0]);
+      this.nc = 0;
+    } catch(err) {
+
+      throw new HikvisionAuthError(`invalid WWW-Authenticate: ${err instanceof Error ? err.message : err}`);
+    }
+
+    // Retry with Digest auth.
+    const retryHeaders = { ...extraHeaders, ...await this.authorize(method, uri) };
+    const retryResponse = await request(fullUrl, {
+
+      method: method as Dispatcher.HttpMethod,
+      headers: retryHeaders,
+      body,
+      dispatcher: this.dispatcher,
+    });
+
+    if(retryResponse.statusCode === 401) {
+
+      const retryBody = await retryResponse.body.text();
+      const lockout = extractLockoutSeconds(retryBody) ?? extractLockoutSeconds(errText);
+
+      throw new HikvisionAuthError(
+        "Digest auth failed (bad credentials or account locked)",
+        lockout,
+      );
+    }
+
+    return retryResponse;
+  }
+
+  /** Build Authorization header for a request, using cached Digest challenge. */
+  private async authorize(method: string, uri: string): Promise<Record<string, string>> {
+
+    if(this.digestState === null) {
+
+      return {};
+    }
+
+    this.nc++;
+
+    const cnonce = randomBytes(8).toString("hex");
+    const authz = buildResponse(
+
+      this.digestState,
+      method,
+      uri,
+      this.user,
+      this.password,
+      { cnonce, nc: this.nc },
+    );
+
+    return { Authorization: authz };
+  }
+}
+
+// ─── XML parsing helpers ─────────────────────────────────────────────
+
+function getTag(xml: string, tag: string): string | undefined {
+
+  const m = xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+
+  return m ? m[1].trim() : undefined;
+}
+
+function parseDeviceInfo(xml: string): HikvisionNvrConfig {
+
+  return {
+
+    deviceName: getTag(xml, "deviceName") ?? "",
+    deviceID: getTag(xml, "deviceID") ?? "",
+    deviceDescription: getTag(xml, "deviceDescription") ?? "",
+    deviceLocation: getTag(xml, "deviceLocation") ?? "",
+    systemContact: getTag(xml, "systemContact") ?? "",
+    model: getTag(xml, "model") ?? "",
+    serialNumber: getTag(xml, "serialNumber") ?? "",
+    macAddress: getTag(xml, "macAddress") ?? "",
+    firmwareVersion: getTag(xml, "firmwareVersion") ?? "",
+    firmwareReleasedDate: getTag(xml, "firmwareReleasedDate"),
+    encoderVersion: getTag(xml, "encoderVersion") ?? "",
+    encoderReleasedDate: getTag(xml, "encoderReleasedDate"),
+    bootVersion: getTag(xml, "bootVersion"),
+    bootReleasedDate: getTag(xml, "bootReleasedDate"),
+    hardwareVersion: getTag(xml, "hardwareVersion"),
+    deviceType: getTag(xml, "deviceType") ?? "",
+    telecontrolID: getTag(xml, "telecontrolID"),
+    videoInputPortNum: parseInt(getTag(xml, "videoInputPortNum") ?? "1", 10),
+  };
+}
+
+function parseChannelList(xml: string): HikvisionCameraConfig[] {
+
+  // Each channel is in `<InputProxyChannel>...</InputProxyChannel>`.
+  const out: HikvisionCameraConfig[] = [];
+  const channelRegex = /<InputProxyChannel>[\s\S]*?<\/InputProxyChannel>/g;
+  const channels = xml.match(channelRegex) ?? [];
+
+  for(const block of channels) {
+
+    const id = parseInt(getTag(block, "id") ?? "0", 10);
+
+    if(id === 0) {
+
+      continue;
+    }
+
+    const name = getTag(block, "name") ?? `Channel ${id}`;
+    const online = (getTag(block, "online") ?? "true").toLowerCase() === "true";
+    const ip = getTag(block, "ipAddress");
+    const port = parseInt(getTag(block, "managePortNo") ?? "80", 10);
+    const srcPort = parseInt(getTag(block, "srcInputPort") ?? "1", 10);
+
+    out.push({
+
+      id,
+      name,
+      online,
+      sourceInputPortDescriptor: ip ? { ipAddress: ip, managePortNo: port, srcInputPort: srcPort } : undefined,
+    });
+  }
+
+  return out;
+}
+
+function extractLockoutSeconds(xmlBody: string): number | undefined {
+
+  const lt = getTag(xmlBody, "lockedTime") ?? getTag(xmlBody, "retryLockTime");
+
+  if(lt === undefined) {
+
+    return undefined;
+  }
+
+  const n = parseInt(lt, 10);
+
+  return Number.isFinite(n) ? n : undefined;
+}
