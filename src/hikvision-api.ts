@@ -54,6 +54,9 @@ export interface ProtectEventPacket {
     modelKey: string;
     action?: string;
     recordId?: string;
+    /** HBUP-internal marker that this packet is a full bootstrap refresh. */
+    hbupBootstrap?: boolean;
+    [key: string]: unknown;
   };
   payload: ProtectEventAdd | Record<string, unknown>;
   length?: number;
@@ -813,20 +816,27 @@ export class HikvisionApi extends EventEmitter {
     this.logout();
   }
 
-  /** Friendly device label for log lines. */
-  public getDeviceName(device: HikvisionCameraConfig | HikvisionNvrConfig, fallback?: string,
+  /** Friendly device label for log lines. Permissive on input — accepts
+   *  cam/nvr/null/string/undefined to satisfy HBUP-compat call patterns. */
+  public getDeviceName(device: HikvisionCameraConfig | HikvisionNvrConfig | null | undefined,
+    fallback?: string | null,
     full = false): string {
+
+    if(device === null || device === undefined) {
+
+      return fallback ?? "unknown";
+    }
 
     if("model" in device && "macAddress" in device) {
 
       const nvr = device as HikvisionNvrConfig;
 
-      return full ? `${nvr.deviceName} [${nvr.model}]` : nvr.deviceName ?? fallback ?? nvr.model;
+      return full ? `${nvr.deviceName} [${nvr.model}]` : (nvr.deviceName || fallback || nvr.model || "unknown");
     }
 
     const cam = device as HikvisionCameraConfig;
 
-    return full ? `${cam.name} [ch${cam.id}]` : cam.name ?? fallback ?? `Camera ${cam.id}`;
+    return full ? `${cam.name} [ch${cam.id}]` : (cam.name || fallback || `Camera ${cam.id}`);
   }
 
   /** Open the alertStream long-poll connection.
