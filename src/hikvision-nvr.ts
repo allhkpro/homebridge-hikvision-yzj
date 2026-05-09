@@ -182,6 +182,11 @@ export class HikvisionNvr {
     this.log.info("Connected to %s — %s '%s' running firmware %s.",
       this.config.address, this.ufp.deviceType, this.ufp.model || "(unknown model)", this.ufp.firmwareVersion);
 
+    // Start the alertStream bridge: long-poll Hikvision events and re-emit them
+    // as HBUP-shape ProtectEventPackets so motion sensor / smart detect / etc.
+    // pipelines fire without code changes.
+    this.ufpApi.startEventBridge();
+
     return true;
   }
 

@@ -717,6 +717,11 @@ export class HikvisionApi extends EventEmitter {
   private digestState: DigestChallenge | null = null;
   private nc = 0;
   private dispatcher: Dispatcher;
+  private streamDispatcher: Dispatcher;
+
+  /** AbortController for the active alertStream long-poll. Set by
+   *  `startEventBridge()`, cleared by `stopEventBridge()` / `logout()`. */
+  private alertStreamAbort: AbortController | null = null;
 
   /** Constructor accepts either:
    *  - `HikvisionApiConfig`     (our preferred, fully populated form)
@@ -766,6 +771,19 @@ export class HikvisionApi extends EventEmitter {
       headersTimeout: this.timeoutMs,
       bodyTimeout: this.timeoutMs,
       connect: { rejectUnauthorized: false },
+    });
+
+    // Separate dispatcher for long-poll alertStream: NO body timeout so the
+    // connection stays open during quiet periods between Hikvision events.
+    // Hikvision keep-alives are infrequent (~30s+); the regular 8s bodyTimeout
+    // on `dispatcher` would terminate alertStream before keep-alive arrives.
+    this.streamDispatcher = new Agent({
+
+      headersTimeout: this.timeoutMs,
+      bodyTimeout: 0,                 // no timeout — long-poll
+      connect: { rejectUnauthorized: false },
+      keepAliveTimeout: 60_000,
+      keepAliveMaxTimeout: 600_000,
     });
   }
 
@@ -1053,14 +1071,16 @@ export class HikvisionApi extends EventEmitter {
 
     // Populate per-camera stream profiles. Hikvision exposes mainstream as
     // channel <inputId>01, substream as <inputId>02, third stream as <inputId>03
-    // (e.g. ch1 → 101/102/103 ; ch2 → 201/202/203). We probe all three for each
-    // camera and only keep the streams the device reports as enabled.
+    // (e.g. ch1 → 101/102 ; ch2 → 201/202). We probe streams 1 and 2 only —
+    // many cameras' 3rd stream is "Smart Codec" or H.265+ which has broken
+    // RTSP descriptors (resolution=none, ffmpeg fails with "Invalid data").
+    // If users need stream 3 they can extend later via a config option.
     for(const camera of cameras) {
 
       const inputId = parseInt(camera.id, 10) || 1;
       const profiles: ProtectCameraChannelConfig[] = [];
 
-      for(const sub of [ 1, 2, 3 ]) {
+      for(const sub of [ 1, 2 ]) {
 
         const streamId = (inputId * 100) + sub;
 
@@ -1074,8 +1094,7 @@ export class HikvisionApi extends EventEmitter {
             profiles.push(profile);
           }
         } catch {
-          // Probe failures are expected for non-existent profiles (e.g. only
-          // mainstream + substream, no third stream). Silently skip.
+          // Probe failures are expected for non-existent profiles. Silently skip.
         }
       }
 
@@ -1150,6 +1169,7 @@ export class HikvisionApi extends EventEmitter {
    *  about resetting our local state. */
   public logout(): void {
 
+    this.stopEventBridge();
     this.digestState = null;
     this.nc = 0;
     this.bootstrapCache = null;
@@ -1184,24 +1204,204 @@ export class HikvisionApi extends EventEmitter {
     return full ? `${cam.name} [ch${cam.id}]` : (cam.name || fallback || `Camera ${cam.id}`);
   }
 
+  /** Start the alertStream → HBUP event-bus bridge.
+   *
+   *  HBUP code (events.ts) listens for "message" events on the API instance,
+   *  expecting ProtectEventPacket-shaped payloads. We translate Hikvision
+   *  AlertStreamEvent → ProtectEventPacket so the existing motion / smart-detect
+   *  / doorbell pipelines fire without modification.
+   *
+   *  Hikvision motion event mapping:
+   *    eventType: "VMD" / "linedetection" / "fielddetection" / "shelteralarm"
+   *    eventState: "active" / "inactive"
+   *    detectionTarget: "human" / "vehicle" / undefined
+   *
+   *  We emit two HBUP-shape events per Hikvision event:
+   *    1. `update` on the camera config → triggers motion sensor in events.ts
+   *       payload includes `lastMotion: <ms timestamp>` for active state
+   *    2. `add` of an "event" record → triggers smart-detect handler when
+   *       detectionTarget present (person/vehicle classification)
+   *
+   *  Reconnects automatically on stream errors (Hikvision often closes
+   *  alertStream after ~5 minutes of inactivity).
+   */
+  public startEventBridge(): void {
+
+    if(this.alertStreamAbort) {
+
+      // Already running.
+      return;
+    }
+
+    const abort = new AbortController();
+
+    this.alertStreamAbort = abort;
+
+    void (async (): Promise<void> => {
+
+      while(!abort.signal.aborted) {
+
+        try {
+
+          for await(const event of this.eventStream(abort.signal)) {
+
+            this.translateAlertEvent(event);
+          }
+        } catch(err) {
+
+          if(abort.signal.aborted) {
+
+            break;
+          }
+
+          // Reconnect after a short delay. Hikvision firmware sometimes drops
+          // alertStream silently; we re-establish to keep motion events flowing.
+          this.log?.warn?.("alertStream disconnected (%s), reconnecting in 5s", (err as Error).message ?? "unknown");
+
+          await new Promise(resolve => setTimeout(resolve, 5000));
+        }
+      }
+    })();
+  }
+
+  /** Stop the alertStream bridge. */
+  public stopEventBridge(): void {
+
+    this.alertStreamAbort?.abort();
+    this.alertStreamAbort = null;
+  }
+
+  /** Translate one Hikvision AlertStreamEvent into HBUP-shape event packets and
+   *  emit them via "message" so HikvisionEvents picks them up. */
+  private translateAlertEvent(event: AlertStreamEvent): void {
+
+    // Motion-class events the camera might emit. Hikvision uses different
+    // eventType values for different detection algorithms; we treat them all
+    // as motion-equivalent for the HomeKit motion sensor.
+    const motionTypes = new Set([
+      "VMD", "linedetection", "fielddetection", "regionEntrance", "regionExiting",
+      "shelteralarm", "facedetection", "PIR", "AcuSense"
+    ]);
+
+    if(!motionTypes.has(event.eventType)) {
+
+      return;
+    }
+
+    // alertStream is per-NVR not per-camera. Determine cameraId from channelID.
+    const channelId = event.channelID ?? "1";
+    // We use the NVR-level camera id as string (HikvisionCameraConfig.id is string).
+    const cameraId = String(parseInt(channelId, 10) || 1);
+
+    const isActive = (event.eventState ?? "active").toLowerCase() === "active";
+    const now = Date.now();
+
+    // 1) Update event with lastMotion → fires motion sensor.
+    if(isActive) {
+
+      this.emit("message", {
+
+        action: "update",
+        header: {
+          action: "update",
+          modelKey: "camera",
+          id: cameraId,
+        },
+        payload: {
+          lastMotion: now,
+          isMotionDetected: true,
+        },
+      });
+    } else {
+
+      this.emit("message", {
+
+        action: "update",
+        header: {
+          action: "update",
+          modelKey: "camera",
+          id: cameraId,
+        },
+        payload: {
+          isMotionDetected: false,
+        },
+      });
+    }
+
+    // 2) Smart detection event with classification (when AcuSense classifies
+    //    a target as human / vehicle). HBUP camera.ts:354 listens for
+    //    smartDetectObject events with payload.smartDetectTypes[].
+    if(isActive && event.detectionTarget) {
+
+      // Map Hikvision detection targets to UniFi smartDetect types.
+      // UniFi vocab: person / vehicle / animal / package / face / license_plate
+      const targetMap: Record<string, string> = {
+
+        human: "person",
+        vehicle: "vehicle",
+      };
+      const smartType = targetMap[event.detectionTarget] ?? event.detectionTarget;
+
+      this.emit("message", {
+
+        action: "add",
+        header: {
+          action: "add",
+          modelKey: "smartDetectObject",
+          id: cameraId + "." + now.toString(),
+        },
+        payload: {
+          type: smartType,
+          smartDetectTypes: [smartType],
+          start: now,
+          score: 100,
+          camera: cameraId,
+        },
+      });
+    }
+  }
+
   /** Open the alertStream long-poll connection.
    *
    *  @returns A reader that yields `HikvisionEventPacket`s until aborted.
    */
-  public async *eventStream(abort: AbortSignal): AsyncIterable<AlertStreamEvent> {
+  /** Internal helper: open one alertStream connection (used for initial connect
+   *  and 401-retry). Returns the (undici-shape) fetch Response — caller is
+   *  responsible for validating status and consuming body. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async openAlertStream(url: string, uri: string, abort: AbortSignal): Promise<any> {
 
-    const url = `${this.baseUrl}/ISAPI/Event/notification/alertStream`;
-    const headers = await this.authorize("GET", "/ISAPI/Event/notification/alertStream");
+    const headers = await this.authorize("GET", uri);
 
     headers["Accept"] = "multipart/mixed";
 
-    const response = await fetch(url, {
+    return fetch(url, {
 
       method: "GET",
       headers,
-      dispatcher: this.dispatcher,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      dispatcher: this.streamDispatcher,
       signal: abort,
-    });
+    } as any);
+  }
+
+  public async *eventStream(abort: AbortSignal): AsyncIterable<AlertStreamEvent> {
+
+    const url = `${this.baseUrl}/ISAPI/Event/notification/alertStream`;
+    const uri = "/ISAPI/Event/notification/alertStream";
+
+    // Try with cached digest first; on 401, force a fresh challenge and retry.
+    let response = await this.openAlertStream(url, uri, abort);
+
+    if(response.status === 401) {
+
+      // Cached digest stale (server tracked nc differently or session expired).
+      // Discard cache, force a brand-new challenge round-trip.
+      this.digestState = null;
+      this.nc = 0;
+
+      response = await this.openAlertStream(url, uri, abort);
+    }
 
     if(response.status !== 200) {
 
