@@ -88,7 +88,7 @@ export abstract class HikvisionBase {
     const infoService = accessory.getService(this.hap.Service.AccessoryInformation);
 
     // Update the manufacturer information for this device.
-    infoService?.updateCharacteristic(this.hap.Characteristic.Manufacturer, "Hikvision");
+    infoService?.updateCharacteristic(this.hap.Characteristic.Manufacturer, "YZJ");
 
     // Update the model information for this device.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
