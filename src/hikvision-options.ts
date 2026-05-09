@@ -74,7 +74,8 @@ export const featureOptionCategories = [
   { description: "Sensor", modelKey: ["sensor"], name: "Sensor" },
   { description: "UniFi Access", modelKey: ["camera"], name: "UniFi.Access" },
   { description: "Video", modelKey: ["camera"], name: "Video" },
-  { description: "HomeKit Secure Video", isNotProperty: ["isThirdPartyCamera"], modelKey: ["camera"], name: "Video.HKSV" }
+  { description: "HomeKit Secure Video", isNotProperty: ["isThirdPartyCamera"], modelKey: ["camera"], name: "Video.HKSV" },
+  { description: "Debug — Video pipeline overrides (advanced)", modelKey: ["camera"], name: "Debug.Video" }
 ];
 
 export const featureOptions: Record<string, HikvisionFeatureOption[]> = {
@@ -188,7 +189,7 @@ export const featureOptions: Record<string, HikvisionFeatureOption[]> = {
   "Video": [
 
     { default: true, description: "Use hardware-accelerated transcoding when available (Apple Macs, Intel Quick Sync Video-enabled CPUs, Raspberry Pi 4).", name: "Transcode.Hardware" },
-    { default: true, description: "Use the native Protect livestream API to view livestreams.", isNotProperty: ["isThirdPartyCamera"], name: "Stream.UseApi" },
+    { default: false, description: "Use the WebSocket livestream API to view livestreams (UniFi-Protect only — not implemented on Hikvision; live view goes direct via RTSP).", isNotProperty: ["isThirdPartyCamera"], name: "Stream.UseApi" },
     { default: true, description: "When streaming to low-latency clients (e.g. at home), transcode livestreams, instead of transmuxing them.", name: "Transcode" },
     { default: true, defaultValue: PROTECT_TRANSCODE_BITRATE, description: "Bitrate, in kilobits per second, to use when transcoding to low-latency (e.g. at home) clients, ignoring the bitrate HomeKit requests. HomeKit typically requests lower video quality than you may desire in your environment.", group: "Transcode", name: "Transcode.Bitrate" },
     { default: true, description: "When streaming to high-latency clients (e.g. cellular connections), transcode livestreams instead of transmuxing them.", name: "Transcode.HighLatency" },
@@ -202,6 +203,15 @@ export const featureOptions: Record<string, HikvisionFeatureOption[]> = {
     { default: true, defaultValue: 100, description: "Width of the crop window, as a percentage of original image width.", group: "Crop", name: "Crop.Width" },
     { default: true, defaultValue: 100, description: "Height of the crop window, as a percentage of original image height.", group: "Crop", name: "Crop.Height" },
     { default: true, description: "Enable higher quality snapshots.", name: "HighResSnapshots" }
+  ],
+
+  // Debug.Video — internal toggles. We surface here so featureOptions.test()
+  // returns the right defaults (HBUP defaults to false; we flip HKSV.UseRtsp
+  // to true since Hikvision has no UniFi WebSocket livestream API and HKSV
+  // recording must go via FfmpegLivestreamProcess+RTSP).
+  "Debug.Video": [
+
+    { default: true, description: "Use FfmpegLivestreamProcess (RTSP) for HKSV recording instead of the UniFi WebSocket livestream API. Always true on Hikvision — no UniFi API available.", isNotProperty: ["isThirdPartyCamera"], modelKey: ["camera"], name: "HKSV.UseRtsp" }
   ],
 
   // HomeKit Secure Video options.

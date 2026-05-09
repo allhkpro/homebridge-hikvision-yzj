@@ -1120,8 +1120,12 @@ export class HikvisionCamera extends HikvisionDevice {
 
         default:
 
-          // We default to no preference for the default Protect camera channel.
-          this.hints.recordingDefault = this.hints.hardwareTranscoding ? "High" : "";
+          // No explicit preference. UniFi originally defaulted to "High" stream
+          // name, but Hikvision channels are named by ISAPI ("Camera 01" etc.)
+          // and the stream selector matches exact names — UniFi-only "High" /
+          // "Medium" / "Low" would always miss. Leave empty so the resolution
+          // matcher picks the best fit.
+          this.hints.recordingDefault = "";
 
           break;
       }
