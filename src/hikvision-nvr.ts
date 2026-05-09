@@ -189,8 +189,7 @@ export class HikvisionNvr {
 
       protectCamera.stream?.shutdown();
       protectCamera.stream?.hksv?.timeshift.stop();
-      protectCamera.packageCamera?.stream?.shutdown();
-      protectCamera.packageCamera?.stream?.hksv?.timeshift.stop();
+      // packageCamera shutdown removed in W3.3 (UniFi-only).
     }
 
     // Cleanup the NVR system information listener so it doesn't accumulate across reconnect cycles.

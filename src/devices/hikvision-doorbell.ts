@@ -8,7 +8,8 @@ import type { DeepPartial, ProtectCameraConfig, ProtectCameraLcdMessageConfig, P
 import { PLATFORM_NAME, PLUGIN_NAME, PROTECT_DOORBELL_AUTHSENSOR_DURATION, PROTECT_DOORBELL_CHIME_DURATION_DIGITAL } from "../settings.js";
 import { sanitizeName, toStartCase } from "homebridge-plugin-utils";
 import { HikvisionCamera } from "./hikvision-camera.js";
-import { ProtectCameraPackage } from "./hikvision-camera-package.js";
+// UniFi G4 Doorbell Pro had a rear-facing "Package Camera" — removed in W3.3
+// (Hikvision DS-KB has no equivalent hardware concept).
 import type { HikvisionNvr } from "../hikvision-nvr.js";
 import { HikvisionReservedNames } from "../hikvision-types.js";
 
@@ -54,7 +55,6 @@ export class HikvisionDoorbell extends HikvisionCamera {
     this.isMessagesEnabled = this.hasFeature("Doorbell.Messages");
     this.isMessagesFromControllerEnabled = this.hasFeature("Doorbell.Messages.FromDoorbell");
     this.messageSwitches = new Map();
-    this.packageCamera = null;
 
     // Ensure physical chimes that are digital have sane durations.
     if(this.chimeDigitalDuration < 1000) {
@@ -73,9 +73,6 @@ export class HikvisionDoorbell extends HikvisionCamera {
 
     // Call our parent to setup the camera portion of the doorbell.
     super.configureDevice();
-
-    // Configure our package camera, if we have one.
-    this.configurePackageCamera();
 
     // Let's setup the doorbell-specific attributes.
     this.configureVideoDoorbell();
@@ -101,12 +98,6 @@ export class HikvisionDoorbell extends HikvisionCamera {
 
   // Cleanup after ourselves if we're being deleted.
   public cleanup(): void {
-
-    if(this.packageCamera) {
-
-      this.packageCamera.cleanup();
-      this.packageCamera = null;
-    }
 
     super.cleanup();
   }
@@ -191,52 +182,8 @@ export class HikvisionDoorbell extends HikvisionCamera {
     return true;
   }
 
-  // Configure a package camera, if one exists.
-  private configurePackageCamera(): boolean {
-
-    // First, confirm the device has a package camera.
-    if(!this.ufp.featureFlags.hasPackageCamera) {
-
-      return false;
-    }
-
-    // If we've already setup the package camera, we're done.
-    if(this.packageCamera) {
-
-      return true;
-    }
-
-    // Generate a UUID for the package camera.
-    const uuid = this.hap.uuid.generate(this.ufp.mac + ".PackageCamera");
-
-    // Let's find it if we've already created it.
-    let packageCameraAccessory = this.platform.accessories.find((x: PlatformAccessory) => x.UUID === uuid);
-
-    // We can't find the accessory. Let's create it.
-    if(!packageCameraAccessory) {
-
-      // We use the camera's MAC address + ".PackageCamera" to create our UUID. That should provide the guaranteed uniqueness we need.
-      packageCameraAccessory = new this.api.platformAccessory(sanitizeName(this.accessoryName + " Package Camera"), uuid);
-
-      // Register this accessory with homebridge and add it to the accessory array so we can track it.
-      if(this.hasFeature("Device.Standalone")) {
-
-        this.api.publishExternalAccessories(PLUGIN_NAME, [packageCameraAccessory]);
-      } else {
-
-        this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [packageCameraAccessory]);
-      }
-
-      this.platform.accessories.push(packageCameraAccessory);
-      this.api.updatePlatformAccessories(this.platform.accessories);
-    }
-
-    // Now create the package camera accessory. We do want to modify the camera name to ensure things look pretty.
-    this.packageCamera = new ProtectCameraPackage(this.nvr,
-      Object.assign({}, this.ufp, { name: (this.ufp.name ?? this.ufp.marketName) + " Package Camera"}), packageCameraAccessory);
-
-    return true;
-  }
+  // configurePackageCamera() removed in W3.3 (UniFi G4 Doorbell Pro feature,
+  // Hikvision DS-KB has no equivalent rear-facing camera).
 
   // Configure a series of switches to manually enable or disable chimes on Protect doorbells that support attached physical chimes.
   private configurePhysicalChimes(): boolean {
@@ -524,11 +471,7 @@ export class HikvisionDoorbell extends HikvisionCamera {
 
     super.updateDevice();
 
-    // Update the package camera state, if we have one.
-    if(this.packageCamera) {
-
-      this.packageCamera.accessory.getService(this.hap.Service.MotionSensor)?.updateCharacteristic(this.hap.Characteristic.StatusActive, this.isOnline);
-    }
+    // Package camera state forwarding removed in W3.3.
 
     // Check for updates to the physical chime state, if we have the switches configured on doorbell that supports chimes.
     if(this.ufp.featureFlags.hasChime && this.hasFeature("Doorbell.PhysicalChime")) {
@@ -723,23 +666,7 @@ export class HikvisionDoorbell extends HikvisionCamera {
 
     super.eventHandler(packet);
 
-    // Update the package camera, if we have one. If the package camera capability has appeared since initial configuration (e.g. a newly adopted doorbell that wasn't
-    // fully provisioned yet), create it now.
-    if(this.packageCamera) {
-
-      this.packageCamera.ufp = Object.assign({}, this.ufp, { name: (this.ufp.name ?? this.ufp.marketName) + " Package Camera"}) as ProtectCameraConfig;
-    } else if(payload.featureFlags && this.ufp.featureFlags.hasPackageCamera) {
-
-      this.configurePackageCamera();
-    }
-
-    // If we have a package camera that has HKSV enabled, we'll trigger it's motion sensor here. Why? HKSV requires a motion sensor attached to that camera accessory,
-    // and since a package camera is actually a secondary camera on a device with a single motion sensor, we use that motion sensor to trigger the package camera's HKSV
-    // event recording.
-    if(payload.lastMotion && this.packageCamera?.stream?.hksv?.isRecording) {
-
-      this.nvr.events.motionEventHandler(this.packageCamera);
-    }
+    // Package camera event forwarding removed in W3.3 (UniFi-only).
 
     // Process LCD message events.
     if(payload.lcdMessage) {

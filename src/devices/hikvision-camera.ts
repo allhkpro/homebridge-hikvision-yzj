@@ -7,7 +7,8 @@ import type { DeepPartial, ProtectCameraChannelConfig, ProtectCameraConfig, Prot
 import { type Nullable, toStartCase } from "homebridge-plugin-utils";
 import { LivestreamManager } from "../hikvision-livestream.js";
 import type { MessageSwitchInterface } from "./hikvision-doorbell.js";
-import { ProtectCameraPackage } from "./hikvision-camera-package.js";
+// UniFi G4 Doorbell Pro had a rear-facing "Package Camera" — removed in W3.3
+// (Hikvision DS-KB has no equivalent hardware concept).
 import { PROTECT_FFMPEG_AUDIO_FILTER_FFTNR } from "../settings.js";
 import { HikvisionDevice } from "./hikvision-device.js";
 import type { HikvisionNvr } from "../hikvision-nvr.js";
@@ -44,7 +45,7 @@ export class HikvisionCamera extends HikvisionDevice {
   private isTampered: boolean;
   public detectLicensePlate: string[];
   public readonly livestream: LivestreamManager;
-  public packageCamera?: Nullable<ProtectCameraPackage>;
+  // packageCamera field removed in W3.3 (UniFi-only).
   public messageSwitches: Map<string, MessageSwitchInterface>;
   private rtspEntries: RtspEntry[];
   public stream?: HikvisionStreamingDelegate;

@@ -10,5 +10,3 @@ export * from "./hikvision-camera.js";
 export * from "./hikvision-device.js";
 export * from "./hikvision-doorbell.js";
 export * from "./hikvision-nvr-systeminfo.js";
-
-export * from "./hikvision-camera-package.js";  // stub for TS compat
