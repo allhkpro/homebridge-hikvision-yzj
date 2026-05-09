@@ -1,12 +1,16 @@
-/* Copyright(C) 2022-2026, HJD (https://github.com/hjdhjd). All rights reserved.
+/* Original work Copyright(C) 2022-2026, HJD (https://github.com/hjdhjd), ISC license.
+ * Modifications Copyright(C) 2026, yzj/allhkpro, MIT license.
  *
- * settings.ts: Settings and constants for homebridge-unifi-protect.
+ * settings.ts: Settings and constants for homebridge-hikvision-yzj.
  */
-// The name of our plugin.
-export const PLUGIN_NAME = "homebridge-unifi-protect";
+// The name of our plugin (must match `name` in package.json — Homebridge uses
+// this to load the plugin module from node_modules).
+export const PLUGIN_NAME = "homebridge-hikvision-yzj";
 
-// The platform the plugin creates.
-export const PLATFORM_NAME = "UniFi Protect";
+// The platform name users put under `platforms[].platform` in config.json.
+// Distinct from PLUGIN_NAME so users can run multiple Hikvision setups
+// alongside the original UniFi-Protect plugin without naming collision.
+export const PLATFORM_NAME = "HikvisionYzj";
 
 // How often, in seconds, should we check Protect controllers for new or removed devices.
 export const PROTECT_CONTROLLER_REFRESH_INTERVAL = 120;

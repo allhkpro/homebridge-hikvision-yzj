@@ -164,17 +164,23 @@ export class HikvisionNvr {
     // Assign our name if the user hasn't explicitly specified a preference.
     this.name = this.config.name ?? this.ufpApi.name;
 
-    // If we are running an unsupported version of UniFi Protect, we're done.
-    if(![ "6.", "7." ].some(v => this.ufp.version.startsWith(v))) {
+    // Hikvision compatibility check. We require the device to identify as one
+    // of the supported categories (IPCamera / NVR / DVR). Anything else is
+    // either a misconfigured ISAPI endpoint or an unsupported product line.
+    const deviceType = (this.ufp.deviceType ?? "").toLowerCase();
 
-      this.log.error("This version of HBUP requires running UniFi Protect v6.0 or above using the official Protect release channel only.");
+    if(!deviceType || !/(ipcamera|nvr|dvr|ipdome|ipdomecamera)/i.test(deviceType)) {
+
+      this.log.error("Unsupported Hikvision deviceType: '%s'. This plugin supports IPCamera / NVR / DVR running ISAPI v2.x or later.",
+        this.ufp.deviceType ?? "(empty)");
       this.ufpApi.logout();
 
       return false;
     }
 
     // We successfully connected.
-    this.log.info("Connected to %s (UniFi Protect %s running on UniFi OS %s).", this.config.address, this.ufp.version, this.ufp.firmwareVersion);
+    this.log.info("Connected to %s — %s '%s' running firmware %s.",
+      this.config.address, this.ufp.deviceType, this.ufp.model || "(unknown model)", this.ufp.firmwareVersion);
 
     return true;
   }

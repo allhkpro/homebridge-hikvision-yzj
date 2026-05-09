@@ -940,22 +940,29 @@ export class HikvisionCamera extends HikvisionDevice {
     // Figure out which camera channels are RTSP-enabled, and user-enabled. We also filter out any package camera entries. We deal with those independently elsewhere.
     const cameraChannels = this.ufp.channels.filter(channel => channel.isRtspEnabled && (channel.name !== "Package Camera"));
 
-    // Set the camera and shapshot URLs.
-    const cameraUrl = "rtsps://" + (this.nvr.config.overrideAddress ?? this.ufp.connectionHost ?? this.nvr.ufp.host) + ":" + this.nvr.ufp.ports.rtsps.toString() + "/";
-
     // No RTSP streams are available that meet our criteria - we're done.
     if(!cameraChannels.length) {
 
-      this.log.info("No RTSP profiles found for this camera. " +
-        "Enable at least one RTSP profile in the UniFi Protect webUI or assign an admin role to the local Protect user you configured for use with this plugin.");
+      this.log.info("No RTSP profiles found for this camera. Verify that streaming is enabled and that the configured user has access " +
+        "to /ISAPI/Streaming/channels (Administrator or User role with streaming permission).");
 
       return false;
     }
 
+    // Hikvision RTSP URL pattern. We override HBUP's `rtsps://host:port/<alias>?enableSrtp`
+    // (UniFi-only — TLS-wrapped RTSP via the controller's NVR-managed alias)
+    // with plain RTSP and credentials embedded, hitting the camera directly.
+    // The path comes from each channel's rtspAlias which we populate from
+    // ISAPI as "Streaming/Channels/<id>" (e.g. 101 = main, 102 = sub).
+    const rtspHost = this.nvr.config.overrideAddress ?? this.nvr.ufp.host;
+    const rtspPort = this.nvr.ufp.ports.rtsp || 554;
+    const rtspCreds = encodeURIComponent(this.nvr.ufpApi.user) + ":" + encodeURIComponent(this.nvr.ufpApi.password);
+    const cameraUrl = `rtsp://${rtspCreds}@${rtspHost}:${rtspPort.toString()}/`;
+
     // Now that we have our RTSP streams, create a list of supported resolutions for HomeKit.
     for(const channel of cameraChannels) {
 
-      // Sanity check in case Protect reports nonsensical resolutions.
+      // Sanity check in case the device reports nonsensical resolutions.
       if(!channel.name || (channel.width <= 0) || (channel.width > 65535) || (channel.height <= 0) || (channel.height > 65535)) {
 
         continue;
@@ -966,7 +973,7 @@ export class HikvisionCamera extends HikvisionDevice {
         channel: channel,
         name: this.getResolution([ channel.width, channel.height, channel.fps ]) + " (" + channel.name + ")",
         resolution: [ channel.width, channel.height, channel.fps ],
-        url: cameraUrl + channel.rtspAlias + "?enableSrtp"
+        url: cameraUrl + channel.rtspAlias
       });
     }
 

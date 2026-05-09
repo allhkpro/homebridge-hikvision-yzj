@@ -1009,13 +1009,18 @@ export class HikvisionApi extends EventEmitter {
   }
 
   /** Enumerate cameras (channels). For NVR: `/ContentMgmt/InputProxy/channels`.
-   *  For single IPC (videoInputPortNum == 1): synthesize one channel from deviceInfo. */
+   *  For single IPC (videoInputPortNum == 1): synthesize one camera from
+   *  deviceInfo. In both cases we then probe `/ISAPI/Streaming/channels` to
+   *  populate per-channel stream profiles (resolution / codec / bitrate / fps),
+   *  which HBUP business code reads via `camera.channels[]`. */
   public async getCameras(nvr: HikvisionNvrConfig): Promise<HikvisionCameraConfig[]> {
 
-    // Single IPC short-circuit.
-    if(nvr.videoInputPortNum <= 1 && /IPCamera|IP camera|IPC/i.test(nvr.deviceType)) {
+    let cameras: HikvisionCameraConfig[];
 
-      return [defaultCameraConfig({
+    // Single IPC short-circuit.
+    if(nvr.videoInputPortNum <= 1 && /IPCamera|IP camera|IPC|IPDome/i.test(nvr.deviceType)) {
+
+      cameras = [defaultCameraConfig({
 
         id: "1",
         name: nvr.deviceName || nvr.model || `Camera ${nvr.serialNumber}`,
@@ -1023,29 +1028,122 @@ export class HikvisionApi extends EventEmitter {
         model: nvr.model,
         mac: nvr.macAddress,
       })];
+    } else {
+
+      // NVR path.
+      const response = await this.request("GET", "/ISAPI/ContentMgmt/InputProxy/channels");
+
+      if(response.statusCode !== 200) {
+
+        // Fallback: synthesize from videoInputPortNum.
+        await response.body.dump();
+        cameras = [];
+
+        for(let i = 1; i <= nvr.videoInputPortNum; i++) {
+
+          cameras.push(defaultCameraConfig({ id: String(i), name: `Channel ${i}`, online: true }));
+        }
+      } else {
+
+        const xml = await response.body.text();
+
+        cameras = parseChannelList(xml);
+      }
     }
 
-    // NVR path.
-    const response = await this.request("GET", "/ISAPI/ContentMgmt/InputProxy/channels");
+    // Populate per-camera stream profiles. Hikvision exposes mainstream as
+    // channel <inputId>01, substream as <inputId>02, third stream as <inputId>03
+    // (e.g. ch1 → 101/102/103 ; ch2 → 201/202/203). We probe all three for each
+    // camera and only keep the streams the device reports as enabled.
+    for(const camera of cameras) {
+
+      const inputId = parseInt(camera.id, 10) || 1;
+      const profiles: ProtectCameraChannelConfig[] = [];
+
+      for(const sub of [ 1, 2, 3 ]) {
+
+        const streamId = (inputId * 100) + sub;
+
+        try {
+
+          // eslint-disable-next-line no-await-in-loop
+          const profile = await this.getStreamingChannel(streamId);
+
+          if(profile) {
+
+            profiles.push(profile);
+          }
+        } catch {
+          // Probe failures are expected for non-existent profiles (e.g. only
+          // mainstream + substream, no third stream). Silently skip.
+        }
+      }
+
+      camera.channels = profiles;
+      // Convenience: if at least one profile reports a codec, surface it on
+      // the camera-level field too (HBUP camera.ts reads ufp.videoCodec).
+      camera.videoCodec = profiles[0]?.videoCodec ?? camera.videoCodec;
+    }
+
+    return cameras;
+  }
+
+  /** Probe `/ISAPI/Streaming/channels/<id>` and parse it into a
+   *  ProtectCameraChannelConfig (UniFi-shape) so HBUP camera.ts can iterate
+   *  channels[] without code changes. Returns null on non-200 / parse failure. */
+  public async getStreamingChannel(channelId: number): Promise<ProtectCameraChannelConfig | null> {
+
+    const response = await this.request("GET", `/ISAPI/Streaming/channels/${channelId}`);
 
     if(response.statusCode !== 200) {
 
-      // Fallback: synthesize from videoInputPortNum.
       await response.body.dump();
 
-      const out: HikvisionCameraConfig[] = [];
-
-      for(let i = 1; i <= nvr.videoInputPortNum; i++) {
-
-        out.push(defaultCameraConfig({ id: String(i), name: `Channel ${i}`, online: true }));
-      }
-
-      return out;
+      return null;
     }
 
     const xml = await response.body.text();
 
-    return parseChannelList(xml);
+    // Top-level <enabled> on the StreamingChannel — multiple <enabled> in the
+    // doc; we want the first under StreamingChannel root, which is the channel
+    // master switch. Hikvision puts it before <Transport>.
+    const enabled = (getTag(xml.split("<Transport>")[0] ?? xml, "enabled") ?? "true").toLowerCase() === "true";
+    const codecRaw = (getTag(xml, "videoCodecType") ?? "h264").toLowerCase();
+    const width = parseInt(getTag(xml, "videoResolutionWidth") ?? "0", 10);
+    const height = parseInt(getTag(xml, "videoResolutionHeight") ?? "0", 10);
+
+    // Hikvision reports maxFrameRate as fps×100 (e.g. 2500 = 25fps, 3000 = 30fps).
+    const fpsRaw = parseInt(getTag(xml, "maxFrameRate") ?? "2500", 10);
+    const fps = Math.max(1, Math.round(fpsRaw / 100));
+
+    // Hikvision reports bitrate in kbps; UniFi/HBUP convention is bps.
+    const bitrateKbps = parseInt(getTag(xml, "vbrUpperCap") ?? getTag(xml, "constantBitRate") ?? "2048", 10);
+    const bitrate = bitrateKbps * 1000;
+
+    // GoP length / IDR interval in milliseconds.
+    const idrMs = parseInt(getTag(xml, "keyFrameInterval") ?? "2000", 10);
+
+    const channelName = getTag(xml, "channelName") ?? `Channel ${channelId}`;
+
+    return {
+
+      id: channelId,
+      isRtspEnabled: enabled,
+      // rtspAlias holds the full Hikvision RTSP path. camera.ts URL builder
+      // is overridden via overrideAddress / connectionHost to point at the
+      // Hikvision device, then this alias is appended verbatim.
+      rtspAlias: `Streaming/Channels/${channelId}`,
+      videoCodec: /h\.?264/i.test(codecRaw) ? "h264" : (/h\.?265|hevc/i.test(codecRaw) ? "h265" : codecRaw),
+      width,
+      height,
+      fps,
+      bitrate,
+      name: channelName,
+      enabled,
+      idrInterval: idrMs,
+      maxBitrate: bitrate,
+      minBitrate: Math.floor(bitrate / 4),
+    };
   }
 
   /** Logout — best-effort. ISAPI sessions are stateless (HTTP Digest), so this is mainly
