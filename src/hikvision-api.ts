@@ -1052,6 +1052,11 @@ export class HikvisionApi extends EventEmitter {
         online: true,
         model: nvr.model,
         mac: nvr.macAddress,
+        // Single IPC = camera and NVR share the same physical device, so
+        // propagate the factory serial / hardware / firmware metadata down.
+        serialNumber: nvr.serialNumber,
+        hardwareRevision: nvr.hardwareVersion,
+        firmwareVersion: nvr.firmwareVersion,
       })];
     } else {
 

@@ -88,7 +88,7 @@ export abstract class HikvisionBase {
     const infoService = accessory.getService(this.hap.Service.AccessoryInformation);
 
     // Update the manufacturer information for this device.
-    infoService?.updateCharacteristic(this.hap.Characteristic.Manufacturer, "Ubiquiti Inc.");
+    infoService?.updateCharacteristic(this.hap.Characteristic.Manufacturer, "Hikvision");
 
     // Update the model information for this device.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -99,10 +99,14 @@ export abstract class HikvisionBase {
       infoService?.updateCharacteristic(this.hap.Characteristic.Model, deviceModel);
     }
 
-    // Update the serial number for this device.
-    if(device.mac.length) {
+    // Update the serial number for this device. Hikvision provides a true
+    // factory serial like "DS-2CD3T67SWDV3-L20250827AACHGE7065532" via
+    // /ISAPI/System/deviceInfo; fall back to MAC if not populated.
+    const serial = (device as { serialNumber?: string }).serialNumber || device.mac;
 
-      infoService?.updateCharacteristic(this.hap.Characteristic.SerialNumber, device.mac);
+    if(serial?.length) {
+
+      infoService?.updateCharacteristic(this.hap.Characteristic.SerialNumber, serial);
     }
 
     // Update the hardware revision for this device, if available.
