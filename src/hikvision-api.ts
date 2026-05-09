@@ -57,6 +57,31 @@ export interface ProtectCameraChannelConfig {
   isRtspEnabled: boolean;
   rtspAlias?: string;
   videoCodec?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+  bitrate?: number;
+  name?: string;
+  enabled?: boolean;
+  idrInterval?: number;
+  maxBitrate?: number;
+  minBitrate?: number;
+  maxClientAdaptiveBitRate?: number;
+  minClientAdaptiveBitRate?: number;
+}
+
+/** Catch-all DeepPartial<T> — UniFi types use this; we re-export. */
+export type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
+
+/** Stub for UniFi smart-detect thumbnail metadata. */
+export interface ProtectEventMetadataDetectedThumbnail {
+  type?: string;
+  thumbnailId?: string;
+  detectedAt?: number;
+  cropX?: number;
+  cropY?: number;
+  cropWidth?: number;
+  cropHeight?: number;
 }
 
 /** Compatibility shim — UniFi-style add event payload. We re-use AlertStreamEvent. */
@@ -107,9 +132,11 @@ export interface HikvisionApiConfig {
 
 /** Result of a successful `login()` / `deviceInfo()` call.
  *
- * Field names mirror Hikvision ISAPI XML schema. NOT a UniFi-shape adapter — we
- * model what Hikvision actually gives us. nvr.ts adapts. */
+ * Field names mirror Hikvision ISAPI XML schema. UniFi-shape compatibility fields
+ * added at the bottom for HBUP-derived code (mostly undefined at runtime). */
 export interface HikvisionNvrConfig {
+
+  // ─── Hikvision native ──
 
   deviceName: string;
   deviceID: string;
@@ -132,11 +159,47 @@ export interface HikvisionNvrConfig {
   /** Number of video input channels reported. NVR > 0 with N cameras attached;
    *  IPC == 1 (itself). */
   videoInputPortNum: number;
+
+  // ─── UniFi-shape compat (HBUP code expects these) ──
+
+  /** UniFi MAC of the controller. Map to our macAddress for compat. */
+  mac?: string;
+
+  /** UniFi NVR id. */
+  id?: string;
+
+  /** UniFi controller hostname / IP. We populate from constructor host. */
+  host?: string;
+
+  /** UniFi version (e.g. "7.0.107"). Map to firmwareVersion when needed. */
+  version?: string;
+
+  /** UniFi NVR ports. */
+  ports?: { rtsp?: number; rtsps?: number; http?: number; https?: number };
+
+  /** UniFi system info (CPU/mem/storage). */
+  systemInfo?: unknown;
+
+  /** UniFi doorbell global settings. */
+  doorbellSettings?: { defaultMessageResetTimeoutMs?: number; allMessages?: unknown[] };
+
+  /** UniFi uptime since timestamp. */
+  upSince?: number;
+
+  /** Catch-all. */
+  [key: string]: unknown;
 }
 
 /** Per-channel info from `/ISAPI/ContentMgmt/InputProxy/channels` (NVR) or
- *  synthesized from `deviceInfo` (single IPC). */
+ *  synthesized from `deviceInfo` (single IPC).
+ *
+ *  Includes UniFi-shape compatibility fields (all optional) so HBUP-derived code
+ *  type-checks. None of these UniFi fields are populated at runtime by our ISAPI
+ *  layer — code paths that read them will see undefined and fall through. They'll
+ *  be progressively removed in W4 as we audit each device class. */
 export interface HikvisionCameraConfig {
+
+  // ─── Hikvision native fields ─────────────────────────────────────
 
   /** Channel ID (1..N on NVR; always 1 on standalone IPC). */
   id: number;
@@ -159,16 +222,122 @@ export interface HikvisionCameraConfig {
 
   /** MAC, if known. */
   mac?: string;
+
+  // ─── UniFi-shape compat fields (none populated by Hikvision ISAPI) ──
+
+  /** UniFi capability flags. Always undefined on Hikvision; HBUP-derived code that
+   *  branches on these will just skip its UniFi-only paths. */
+  featureFlags?: {
+
+    audio?: string[];
+    audioCodecs?: string[];
+    canAdjustIrLeds?: boolean;
+    canMagicZoom?: boolean;
+    canOpticalZoom?: boolean;
+    canTouchFocus?: boolean;
+    hasAec?: boolean;
+    hasAutoICROnly?: boolean;
+    hasBluetooth?: boolean;
+    hasChime?: boolean;
+    hasExternalIr?: boolean;
+    hasFingerprintSensor?: boolean;
+    hasFlash?: boolean;
+    hasHdr?: boolean;
+    hasInfrared?: boolean;
+    hasLcdScreen?: boolean;
+    hasLdc?: boolean;
+    hasLedIr?: boolean;
+    hasLedStatus?: boolean;
+    hasLineCrossing?: boolean;
+    hasLineCrossingCounting?: boolean;
+    hasLineIn?: boolean;
+    hasMic?: boolean;
+    hasMotionZones?: boolean;
+    hasNfc?: boolean;
+    hasPackageCamera?: boolean;
+    hasPanTilt?: boolean;
+    hasPrivacyMask?: boolean;
+    hasRtc?: boolean;
+    hasSdCard?: boolean;
+    hasSmartDetect?: boolean;
+    hasSpeaker?: boolean;
+    hasWifi?: boolean;
+    hotplug?: { audio?: boolean; standaloneAdoption?: boolean; video?: boolean };
+    isDoorbell?: boolean;
+    isPtz?: boolean;
+    motionAlgorithms?: string[];
+    privacyMaskCapability?: { maxMasks?: number; rectangleOnly?: boolean };
+    smartDetectAudioTypes?: string[];
+    smartDetectTypes?: string[];
+    supportNfc?: boolean;
+    videoCodecs?: string[];
+    videoModeMaxFps?: number[];
+    videoModes?: string[];
+  };
+
+  modelKey?: string;
+  videoCodec?: string;
+  recordingSettings?: { mode?: string; prePaddingSecs?: number; postPaddingSecs?: number };
+  marketName?: string;
+  lcdMessage?: { type?: string; text?: string; resetAt?: number };
+  ispSettings?: { irLedMode?: string; irLedLevel?: number; isLockColorMode?: boolean };
+  channels?: ProtectCameraChannelConfig[];
+  talkbackSettings?: { typeFmt?: string; samplingRate?: number; channels?: number; bindAddr?: string; bindPort?: number };
+  isAdoptedByOther?: boolean;
+  isAdopted?: boolean;
+  chimeDuration?: number;
+  ledSettings?: { isEnabled?: boolean };
+
+  // Doorbell-specific
+  doorbellMessages?: unknown[];
+  features?: unknown;
+
+  // Smart detect zone metadata
+  smartDetectZones?: unknown[];
+  smartDetectLines?: unknown[];
+
+  // Recording / state
+  state?: string;
+  type?: string;
+  uptime?: number;
+  lastSeen?: number;
+  isMicEnabled?: boolean;
+  micVolume?: number;
+  pirSettings?: unknown;
+  ledIrLevel?: number;
+  hdrMode?: boolean;
+  videoMode?: string;
+  isMotionDetected?: boolean;
+  isHidden?: boolean;
+  isProbingForWifi?: boolean;
+  hasSpeaker?: boolean;
+  speakerSettings?: unknown;
+
+  /** Catch-all for anything UniFi-specific I haven't enumerated. Code reading
+   *  fields not in this declaration will go through this any-typed sieve. Not
+   *  pretty but contains the explosion to W3.2. */
+  [key: string]: unknown;
 }
 
 /** Bootstrap data — what the platform consumes after `login()`.
  *
- *  Modeled to roughly mirror what HBUP's `ufpApi.bootstrap` provides, but with
- *  Hikvision-specific shape. Our nvr.ts will adapt. */
+ *  Modeled to roughly mirror what HBUP's `ufpApi.bootstrap` provides. UniFi-only
+ *  device categories (chimes/lights/liveviews/sensors/viewers) included as empty
+ *  arrays so HBUP-derived `bootstrap[category + 's']` access type-checks. */
 export interface HikvisionBootstrap {
 
   nvr: HikvisionNvrConfig;
   cameras: HikvisionCameraConfig[];
+
+  // UniFi-shape (always empty on Hikvision):
+  chimes?: unknown[];
+  lights?: unknown[];
+  liveviews?: unknown[];
+  sensors?: unknown[];
+  viewers?: unknown[];
+
+  /** Allow dynamic indexing (HBUP uses `bootstrap[category + "s"]`). */
+  [key: string]: unknown;
 }
 
 /** Errors that consumers of `HikvisionApi` should handle distinctly. */
@@ -260,6 +429,32 @@ export class HikvisionApi extends EventEmitter {
     await response.body.dump();
 
     return { ok: response.statusCode >= 200 && response.statusCode < 300, status: response.statusCode };
+  }
+
+  /** HBUP-compat — UniFi method to mutate device config. We stub as no-op for now;
+   *  W4 Hikvision equivalents are per-feature ISAPI PUT (motion regions, IR mode etc). */
+  public async updateDevice(_device: unknown, _payload: unknown): Promise<unknown> {
+
+    return null;
+  }
+
+  /** HBUP-compat — UniFi method that maps Response → bool. */
+  public responseOk(response: { statusCode?: number; status?: number } | null): boolean {
+
+    if(response === null) {
+
+      return false;
+    }
+
+    const code = response.statusCode ?? response.status ?? 0;
+
+    return code >= 200 && code < 300;
+  }
+
+  /** HBUP-compat — UniFi method to build endpoint URL. We adapt to ISAPI. */
+  public getApiEndpoint(_endpoint: string): string {
+
+    return this.baseUrl;
   }
 
   /** Base URL (no trailing slash). */

@@ -5,7 +5,7 @@
 import { FfmpegLivestreamProcess, sleep } from "homebridge-plugin-utils";
 import { PROTECT_SEGMENT_RESOLUTION } from "./settings.js";
 import type { HikvisionCamera } from "./devices/index.js";
-import type { ProtectLivestream } from "unifi-protect";
+import type { ProtectLivestream } from "./hikvision-api.js";
 import type { RtspEntry } from "./devices/hikvision-camera.js";
 
 const LIVESTREAM_OPTIONS = { chunkSize: 16384, emitTimestamps: true };

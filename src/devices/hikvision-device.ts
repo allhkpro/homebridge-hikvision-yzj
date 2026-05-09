@@ -5,7 +5,7 @@
 import type { API, CharacteristicValue, HAP, PlatformAccessory, Service, WithUUID } from "homebridge";
 import { type HomebridgePluginLogging, type Nullable, acquireService, sanitizeName, validService } from "homebridge-plugin-utils";
 import { PROTECT_MOTION_DURATION, PROTECT_OCCUPANCY_DURATION} from "../settings.js";
-import type { ProtectApi, ProtectCameraConfig, ProtectEventPacket, ProtectNvrConfig } from "unifi-protect";
+import type { ProtectApi, ProtectCameraConfig, ProtectEventPacket, ProtectNvrConfig } from "../hikvision-api.js";
 import { type ProtectDeviceConfigTypes, HikvisionReservedNames } from "../hikvision-types.js";
 import type { HikvisionNvr } from "../hikvision-nvr.js";
 import type { HikvisionPlatform } from "../hikvision-platform.js";

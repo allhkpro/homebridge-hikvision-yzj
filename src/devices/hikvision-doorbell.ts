@@ -4,7 +4,7 @@
  */
 import type { CharacteristicValue, PlatformAccessory, Service } from "homebridge";
 import type { DeepPartial, ProtectCameraConfig, ProtectCameraLcdMessageConfig, ProtectChimeConfig, ProtectEventAdd, ProtectEventPacket,
-  ProtectNvrConfig } from "unifi-protect";
+  ProtectNvrConfig } from "../hikvision-api.js";
 import { PLATFORM_NAME, PLUGIN_NAME, PROTECT_DOORBELL_AUTHSENSOR_DURATION, PROTECT_DOORBELL_CHIME_DURATION_DIGITAL } from "../settings.js";
 import { sanitizeName, toStartCase } from "homebridge-plugin-utils";
 import { HikvisionCamera } from "./hikvision-camera.js";

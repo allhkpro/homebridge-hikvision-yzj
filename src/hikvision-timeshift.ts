@@ -7,7 +7,7 @@ import { PROTECT_LIVESTREAM_API_IDR_INTERVAL, PROTECT_SEGMENT_RESOLUTION } from 
 import { isKeyframe, runWithTimeout } from "homebridge-plugin-utils";
 import { EventEmitter } from "node:events";
 import type { HikvisionCamera } from "./devices/index.js";
-import type { ProtectLivestream } from "unifi-protect";
+import type { ProtectLivestream } from "./hikvision-api.js";
 import type { RtspEntry } from "./devices/hikvision-camera.js";
 
 // UniFi Protect livestream timeshift buffer.

@@ -8,7 +8,7 @@
  */
 
 import type { HikvisionCamera, HikvisionDoorbell } from "./devices/index.js";
-import type { ProtectCameraConfig } from "unifi-protect";
+import type { ProtectCameraConfig } from "./hikvision-api.js";
 
 // Compile-time exhaustiveness check for discriminated unions. When all cases of a union are handled in a switch statement, TypeScript narrows the remaining type to
 // `never`. Passing it to this function ensures the compiler will flag an error if a new variant is added to the union without a corresponding case. At runtime this is a

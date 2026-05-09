@@ -5,7 +5,7 @@
 import type { API, HAP, Service } from "homebridge";
 import type { HomebridgePluginLogging, Nullable } from "homebridge-plugin-utils";
 import type { ProtectApi, ProtectEventAdd, ProtectEventMetadata, ProtectEventMetadataDetectedThumbnail, ProtectEventPacket,
-  ProtectKnownDeviceTypes } from "unifi-protect";
+  ProtectKnownDeviceTypes } from "./hikvision-api.js";
 import { HikvisionCamera, type HikvisionDevice, HikvisionDoorbell } from "./devices/index.js";
 import { type ProtectDeviceConfigTypes, HikvisionReservedNames } from "./hikvision-types.js";
 import { EventEmitter } from "node:events";

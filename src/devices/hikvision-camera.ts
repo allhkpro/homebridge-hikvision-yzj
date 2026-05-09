@@ -3,7 +3,7 @@
  * protect-camera.ts: Camera device class for UniFi Protect.
  */
 import type { CharacteristicValue, PlatformAccessory, Resolution, Service } from "homebridge";
-import type { DeepPartial, ProtectCameraChannelConfig, ProtectCameraConfig, ProtectEventAdd, ProtectEventPacket } from "unifi-protect";
+import type { DeepPartial, ProtectCameraChannelConfig, ProtectCameraConfig, ProtectEventAdd, ProtectEventPacket } from "../hikvision-api.js";
 import { type Nullable, toStartCase } from "homebridge-plugin-utils";
 import { LivestreamManager } from "../hikvision-livestream.js";
 import type { MessageSwitchInterface } from "./hikvision-doorbell.js";

@@ -10,9 +10,9 @@ import { HikvisionCamera, type HikvisionDevice, HikvisionDoorbell, HikvisionNvrS
 } from "./devices/index.js";import { ProtectDeviceCategories, exhaustiveGuard } from "./hikvision-types.js";
 import type { ProtectDeviceConfigTypes, HikvisionDeviceTypes, ProtectDevices } from "./hikvision-types.js";
 import { APIEvent } from "homebridge";
-import { ProtectApi } from "unifi-protect";
+import { ProtectApi } from "./hikvision-api.js";
 import { HikvisionEvents } from "./hikvision-events.js";
-import type { ProtectNvrConfig } from "unifi-protect";
+import type { ProtectNvrConfig } from "./hikvision-api.js";
 import type { HikvisionNvrOptions } from "./hikvision-options.js";
 import type { HikvisionPlatform } from "./hikvision-platform.js";
 import http from "node:http";

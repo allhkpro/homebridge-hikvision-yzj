@@ -6,7 +6,7 @@ import { type Nullable, acquireService, sanitizeName, validService } from "homeb
 import { PLATFORM_NAME, PLUGIN_NAME } from "../settings.js";
 import type { PlatformAccessory } from "homebridge";
 import { HikvisionBase } from "./hikvision-device.js";
-import type { ProtectEventPacket } from "unifi-protect";
+import type { ProtectEventPacket } from "../hikvision-api.js";
 import type { HikvisionNvr } from "../hikvision-nvr.js";
 
 export class HikvisionNvrSystemInfo extends HikvisionBase {
