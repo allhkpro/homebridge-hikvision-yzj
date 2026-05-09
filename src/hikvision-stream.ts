@@ -802,7 +802,13 @@ export class HikvisionStreamingDelegate implements HomebridgeStreamingDelegate {
 
         if(!seenInitSegment) {
 
-          segmentWriter.write(tsBuffer ?? (await livestream.getInitSegment()));
+          const initSeg = tsBuffer ?? (await livestream.getInitSegment());
+
+          if(initSeg) {
+
+            segmentWriter.write(initSeg);
+          }
+
           seenInitSegment = true;
         }
 
@@ -812,25 +818,25 @@ export class HikvisionStreamingDelegate implements HomebridgeStreamingDelegate {
 
       const closeListener = (): void => void ffmpegStream.ffmpegProcess?.stdin.end();
 
-      livestream.on("close", closeListener);
+      livestream.on("close", closeListener as (...args: unknown[]) => void);
 
       // Ensure we cleanup on exit.
       ffmpegStream.ffmpegProcess?.once("exit", () => {
 
         segmentWriter.close();
         this.protectCamera.livestream.stop(rtspEntry);
-        livestream.off("segment", livestreamListener);
-        livestream.off("close", closeListener);
+        livestream.off("segment", livestreamListener as (...args: unknown[]) => void);
+        livestream.off("close", closeListener as (...args: unknown[]) => void);
       });
 
       // Transmit video from our livestream as soon as it arrives.
-      livestream.on("segment", livestreamListener);
+      livestream.on("segment", livestreamListener as (...args: unknown[]) => void);
 
       // Kickoff our livestream.
       if(!(await this.protectCamera.livestream.start(rtspEntry))) {
 
-        livestream.off("segment", livestreamListener);
-        livestream.off("close", closeListener);
+        livestream.off("segment", livestreamListener as (...args: unknown[]) => void);
+        livestream.off("close", closeListener as (...args: unknown[]) => void);
 
         return;
       }

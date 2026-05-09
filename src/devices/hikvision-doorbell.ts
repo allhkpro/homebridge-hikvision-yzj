@@ -602,7 +602,7 @@ export class HikvisionDoorbell extends HikvisionCamera {
     // If we've got messages on the controller, let's configure those, unless the user has disabled that feature.
     if(this.isMessagesFromControllerEnabled) {
 
-      doorbellMessages = (doorbellSettings.allMessages as MessageInterface[]).concat(doorbellMessages);
+      doorbellMessages = (doorbellSettings.allMessages as unknown as MessageInterface[]).concat(doorbellMessages);
     }
 
     // Return the list of doorbell messages.
@@ -806,9 +806,9 @@ export class HikvisionDoorbell extends HikvisionCamera {
       if(payload.doorbellSettings.customMessages && this.nvr.ufp.doorbellSettings) {
 
         const builtinMessages = this.nvr.ufp.doorbellSettings.allMessages.filter(x => x.type !== "CUSTOM_MESSAGE");
-        const customMessages = payload.doorbellSettings.customMessages.map(x => ({ text: x, type: "CUSTOM_MESSAGE" }));
+        const customMessages = payload.doorbellSettings.customMessages.map((x: string | undefined) => ({ text: x ?? "", type: "CUSTOM_MESSAGE" }));
 
-        this.nvr.ufp.doorbellSettings.allMessages = builtinMessages.concat(customMessages);
+        this.nvr.ufp.doorbellSettings.allMessages = [ ...builtinMessages, ...customMessages ];
       }
 
       this.configureDoorbellLcdSwitch();
@@ -832,7 +832,7 @@ export class HikvisionDoorbell extends HikvisionCamera {
 
       this.nvr.ufpApi.bootstrap.chimes = [ ...this.nvr.ufpApi.bootstrap.chimes.filter(device => payload.id !== device.id), Object.assign(chime, payload) ];
 
-      const ring = payload.ringSettings?.find(tone => tone.cameraId === this.ufp.id);
+      const ring = payload.ringSettings?.find(tone => tone?.cameraId === this.ufp.id);
 
       if(ring && ("volume" in ring)) {
 

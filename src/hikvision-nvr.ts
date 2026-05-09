@@ -10,7 +10,7 @@ import { HikvisionCamera, type HikvisionDevice, HikvisionDoorbell, HikvisionNvrS
 } from "./devices/index.js";import { ProtectDeviceCategories, exhaustiveGuard } from "./hikvision-types.js";
 import type { ProtectDeviceConfigTypes, HikvisionDeviceTypes, ProtectDevices } from "./hikvision-types.js";
 import { APIEvent } from "homebridge";
-import { ProtectApi } from "./hikvision-api.js";
+import { HikvisionApi, type ProtectApi } from "./hikvision-api.js";
 import { HikvisionEvents } from "./hikvision-events.js";
 import type { ProtectNvrConfig } from "./hikvision-api.js";
 import type { HikvisionNvrOptions } from "./hikvision-options.js";
@@ -74,8 +74,10 @@ export class HikvisionNvr {
       warn: (message: string, ...parameters: unknown[]): void => { this.platform.log.warn(util.format(message, ...parameters)); }
     };
 
-    // Initialize our connection to the UniFi Protect API.
-    this.ufpApi = new ProtectApi(ufpLog);
+    // Initialize our connection to the Hikvision API. Constructed in HBUP-style
+    // logger-only form; host/user/password are populated by the subsequent
+    // login() call in connect().
+    this.ufpApi = new HikvisionApi(ufpLog);
 
     // Configure our controller logging.
     this.log = {
@@ -124,8 +126,19 @@ export class HikvisionNvr {
   private async connect(): Promise<boolean> {
 
     // Attempt to login to the Protect controller, retrying at reasonable intervals. This accounts for cases where the Protect controller or the network connection may
-    // not be fully available when we startup.
-    await retry(async () => this.ufpApi.login(this.config.address, this.config.username, this.config.password), PROTECT_CONTROLLER_RETRY_INTERVAL * 1000);
+    // not be fully available when we startup. retry() expects a boolean predicate, so wrap login() to swallow exceptions and report success.
+    await retry(async (): Promise<boolean> => {
+
+      try {
+
+        await this.ufpApi.login(this.config.address, this.config.username, this.config.password);
+
+        return true;
+      } catch {
+
+        return false;
+      }
+    }, PROTECT_CONTROLLER_RETRY_INTERVAL * 1000);
 
     // Now, let's get the bootstrap configuration from the Protect controller.
     for(let count = 0; !this.ufpApi.bootstrap && (count < 5); count++) {
@@ -256,7 +269,11 @@ export class HikvisionNvr {
       return;
     }
 
-    for(const device of [ this.ufp, ...bootstrap.cameras, ...bootstrap.chimes, ...bootstrap.lights, ...bootstrap.sensors, ...bootstrap.viewers ]) {
+    // Hikvision has no chimes/lights/sensors/viewers — they're empty arrays in
+    // the bootstrap. We iterate the NVR + cameras only.
+    const devices: (ProtectNvrConfig | ProtectDeviceConfigTypes)[] = [ this.ufp, ...bootstrap.cameras ];
+
+    for(const device of devices) {
 
       // Filter out any devices that aren't adopted by this Protect controller.
       if((device.modelKey !== "nvr") &&
@@ -466,7 +483,7 @@ export class HikvisionNvr {
     }
 
     // We only support certain devices.
-    if(!ProtectDeviceCategories.includes(device.modelKey)) {
+    if(!ProtectDeviceCategories.includes(device.modelKey as typeof ProtectDeviceCategories[number])) {
 
       // If we've already informed the user about this one, we're done.
       if(this.unsupportedDevices[device.mac]) {

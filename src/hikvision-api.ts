@@ -64,14 +64,16 @@ export interface ProtectEventPacket {
 
 /** UniFi smart-detect / motion event payload. We use this as a permissive shape
  *  that holds whatever HBUP code reads from the event. Our adapter in events.ts
- *  fills relevant fields from Hikvision alertStream XML. */
+ *  fills relevant fields from Hikvision alertStream XML. Required string fields
+ *  default to "" so HBUP `.includes(payload.type)` calls type-check without
+ *  optional-chain. */
 export interface ProtectEventAdd {
 
-  type?: string;
+  type: string;
   start?: number;
   end?: number;
   score?: number;
-  smartDetectTypes?: string[];
+  smartDetectTypes: string[];
   metadata?: ProtectEventMetadata;
   attributes?: Record<string, unknown>;
   resetAt?: number | null;
@@ -102,6 +104,14 @@ export interface ProtectEventMetadata {
   isVisitor?: boolean;
   type?: string;
   detectedAt?: number;
+
+  // UniFi G4 Doorbell Pro Plus authentication metadata. Hikvision DS-KB has
+  // analogous fingerprint/NFC reader hardware in some SKUs, but routes through
+  // ISAPI access control endpoints, not the UniFi event metadata structure.
+  // Kept here so HBUP doorbell.ts type-checks; runtime always undefined.
+  fingerprint?: { ulpId?: string; [key: string]: unknown };
+  nfc?: { ulpId?: string; nfcId?: string; [key: string]: unknown };
+
   [key: string]: unknown;
 }
 
@@ -114,27 +124,37 @@ export type ProtectNvrConfig = HikvisionNvrConfig;
 /** Compatibility alias for the API class (HBUP uses `ProtectApi`). */
 export type ProtectApi = HikvisionApi;
 
-/** Compatibility shim for UniFi camera channel config (we don't expose channels[]). */
+/** Compatibility shim for UniFi camera channel config (we don't expose channels[]).
+ *
+ *  Required fields populated with sensible defaults so HBUP-derived code reading
+ *  `channel.bitrate`, `channel.fps`, etc. doesn't need optional-chain checks. */
 export interface ProtectCameraChannelConfig {
   id: number;
   isRtspEnabled: boolean;
   rtspAlias?: string;
   videoCodec?: string;
-  width?: number;
-  height?: number;
-  fps?: number;
-  bitrate?: number;
-  name?: string;
-  enabled?: boolean;
-  idrInterval?: number;
-  maxBitrate?: number;
-  minBitrate?: number;
+  width: number;
+  height: number;
+  fps: number;
+  bitrate: number;
+  name: string;
+  enabled: boolean;
+  idrInterval: number;
+  maxBitrate: number;
+  minBitrate: number;
   maxClientAdaptiveBitRate?: number;
   minClientAdaptiveBitRate?: number;
 }
 
 /** Catch-all DeepPartial<T> — UniFi types use this; we re-export. */
 export type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
+
+/** Stub for UniFi smart-detect thumbnail attribute (color / vehicleType / ...). */
+export interface ProtectEventMetadataDetectedAttribute {
+  val?: string;
+  confidence?: number;
+  [key: string]: unknown;
+}
 
 /** Stub for UniFi smart-detect thumbnail metadata. */
 export interface ProtectEventMetadataDetectedThumbnail {
@@ -145,7 +165,13 @@ export interface ProtectEventMetadataDetectedThumbnail {
   cropY?: number;
   cropWidth?: number;
   cropHeight?: number;
-  attributes?: Record<string, unknown>;
+  name?: string;
+  confidence?: number;
+  attributes?: {
+    color?: ProtectEventMetadataDetectedAttribute;
+    vehicleType?: ProtectEventMetadataDetectedAttribute;
+    [key: string]: ProtectEventMetadataDetectedAttribute | undefined;
+  };
   [key: string]: unknown;
 }
 
@@ -155,25 +181,39 @@ export interface ProtectCameraLcdMessageConfig {
   type?: string;
   text?: string;
   duration?: number;
-  resetAt?: number;
+  resetAt?: number | null;
   [key: string]: unknown;
 }
 
-/** Compatibility shim — UniFi chime config. Hikvision has no equivalent. */
+/** Compatibility shim — UniFi chime config. Hikvision has no equivalent device.
+ *  Required fields populated as defaults so HBUP doorbell.ts can iterate
+ *  `bootstrap.chimes[].cameraIds.includes(...)` and `chime.ringSettings[]`
+ *  without optional-chain. Runtime: bootstrap.chimes is always [].  */
+export interface ProtectChimeRingSettings {
+  cameraId: string;
+  volume: number;
+  [key: string]: unknown;
+}
+
 export interface ProtectChimeConfig {
   id: string;
   name: string;
-  modelKey?: string;
-  cameraIds?: string[];
-  ringSettings?: Record<string, unknown>[];
-  speakerTrackList?: Record<string, unknown>[];
-  volume?: number;
-  isLightDarkSupported?: boolean;
+  mac: string;
+  modelKey: string;
+  cameraIds: string[];
+  ringSettings: ProtectChimeRingSettings[];
+  speakerTrackList: Record<string, unknown>[];
+  volume: number;
+  isLightDarkSupported: boolean;
+  nvrMac: string;
   [key: string]: unknown;
 }
 
-/** Compatibility shim — UniFi known device types. We only support camera. */
-export type ProtectKnownDeviceTypes = "camera";
+/** Compatibility shim — UniFi known device CONFIG types. UniFi originally was
+ *  `ProtectCameraConfig | ProtectChimeConfig | ProtectLightConfig | ...`. On
+ *  Hikvision we have only camera + NVR; events.ts uses this as the generic
+ *  bound for `updateUfp<T>(ufp: T, payload)`. */
+export type ProtectKnownDeviceTypes = HikvisionCameraConfig | HikvisionNvrConfig;
 
 /** Compatibility shim for UniFi WebSocket livestream class.
  *
@@ -181,8 +221,16 @@ export type ProtectKnownDeviceTypes = "camera";
  *  not WebSocket. This type exists only so livestream.ts / timeshift.ts type-check
  *  during the W3 fork phase. Code branches that construct/use ProtectLivestream are
  *  dead-code in this plugin and will be deleted in W4. */
+export interface ProtectLivestreamStartOptions {
+  chunkSize?: number;
+  emitTimestamps?: boolean;
+  lens?: number;
+  requestId?: string;
+  segmentLength?: number;
+}
+
 export interface ProtectLivestream {
-  start(cameraId: string, channel: number, lens?: number): Promise<boolean>;
+  start(cameraId: string, channel: number, options?: ProtectLivestreamStartOptions): Promise<boolean>;
   stop(): void;
   on(event: string, listener: (...args: unknown[]) => void): this;
   off(event: string, listener: (...args: unknown[]) => void): this;
@@ -245,6 +293,20 @@ export interface HikvisionNvrConfig {
   /** UniFi NVR id. */
   id: string;
 
+  /** UniFi display name. Map to our deviceName. HBUP code reads `nvr.ufp.name`. */
+  name: string;
+
+  /** UniFi market name (model display string). Map to our model. HBUP code
+   *  uses `nvr.ufp.marketName` as a fallback for display. */
+  marketName: string;
+
+  /** Hardware revision string for HomeKit AccessoryInformation. UniFi-shape:
+   *  required; we map from our hardwareVersion. */
+  hardwareRevision: string;
+
+  /** UniFi controller's `type` field — referenced by setInfo() for display. */
+  type: string;
+
   /** UniFi controller hostname / IP. We populate from constructor host. */
   host: string;
 
@@ -257,8 +319,14 @@ export interface HikvisionNvrConfig {
   /** UniFi system info (CPU/mem/storage). */
   systemInfo: { cpu: { averageLoad: number; temperature: number }; memory: { available: number; total: number; free: number }; storage: { available: number; total: number; used: number; type: string } };
 
-  /** UniFi doorbell global settings. */
-  doorbellSettings: { defaultMessageResetTimeoutMs: number; allMessages: unknown[] };
+  /** UniFi doorbell global settings. UniFi NVR allows users to configure custom
+   *  doorbell screen messages globally. Hikvision has no equivalent. Kept here
+   *  so HBUP doorbell.ts type-checks; runtime values are empty arrays. */
+  doorbellSettings: {
+    defaultMessageResetTimeoutMs: number;
+    allMessages: { type: string; text: string; [key: string]: unknown }[];
+    customMessages?: string[];
+  };
 
   /** UniFi uptime since timestamp. */
   upSince: number;
@@ -284,6 +352,10 @@ export function defaultNvrConfig(overrides: Partial<HikvisionNvrConfig> & { devi
     // UniFi-shape required compat defaults
     mac: overrides.macAddress,
     id: overrides.serialNumber ?? overrides.deviceID ?? "",
+    name: overrides.deviceName,
+    marketName: overrides.model ?? overrides.deviceType ?? "",
+    hardwareRevision: overrides.hardwareVersion ?? "",
+    type: overrides.deviceType,
     version: overrides.firmwareVersion,
     ports: { rtsp: 554, rtsps: 7441, http: 80, https: 443 },
     systemInfo: {
@@ -312,8 +384,11 @@ export interface HikvisionCameraConfig {
 
   // ─── Hikvision native fields ─────────────────────────────────────
 
-  /** Channel ID (1..N on NVR; always 1 on standalone IPC). */
-  id: number;
+  /** Channel ID as string (e.g. "1", "2"). UniFi-shape: HBUP-derived code
+   *  treats device ids as opaque string UUIDs throughout. We keep the same
+   *  type so HBUP code compiles cleanly. Use `Number(id)` when an actual
+   *  channel number is needed for ISAPI URLs. */
+  id: string;
 
   /** Display name. */
   name: string;
@@ -331,8 +406,9 @@ export interface HikvisionCameraConfig {
   /** Model (best-effort; from deviceInfo for IPC, from NVR's view for NVR-attached). */
   model?: string;
 
-  /** MAC, if known. */
-  mac?: string;
+  /** MAC. UniFi-shape: required (empty string when unknown). HBUP code uses
+   *  this as an opaque device identifier in many places without `?.`. */
+  mac: string;
 
   // ─── UniFi-shape compat fields (REQUIRED with sensible defaults populated at
   //     runtime by hikvision-api.ts; HBUP code accesses them without `?.`) ──
@@ -363,6 +439,8 @@ export interface HikvisionCameraConfig {
     hasLineCrossing: boolean;
     hasLineCrossingCounting: boolean;
     hasLineIn: boolean;
+    hasLuxCheck: boolean;
+    hasIcrSensitivity: boolean;
     hasMic: boolean;
     hasMotionZones: boolean;
     hasNfc: boolean;
@@ -373,6 +451,7 @@ export interface HikvisionCameraConfig {
     hasSdCard: boolean;
     hasSmartDetect: boolean;
     hasSpeaker: boolean;
+    hasTamperDetection: boolean;
     hasWifi: boolean;
     hotplug: { audio: boolean; standaloneAdoption: boolean; video: boolean };
     isDoorbell: boolean;
@@ -395,7 +474,7 @@ export interface HikvisionCameraConfig {
   recordingSettings: { mode: string; prePaddingSecs: number; postPaddingSecs: number };
   marketName: string;
   lcdMessage: { type: string; text: string; resetAt: number };
-  ispSettings: { irLedMode: string; irLedLevel: number; isLockColorMode: boolean };
+  ispSettings: { irLedMode: string; irLedLevel: number; isLockColorMode: boolean; icrCustomValue: number };
   channels: ProtectCameraChannelConfig[];
   talkbackSettings: { typeFmt: string; samplingRate: number; channels: number; bindAddr: string; bindPort: number };
   isAdoptedByOther: boolean;
@@ -427,6 +506,27 @@ export interface HikvisionCameraConfig {
   isProbingForWifi: boolean;
   hasSpeaker: boolean;
   speakerSettings: Record<string, unknown>;
+
+  // Connection state / firmware metadata (UniFi-shape required strings/booleans
+  // so HBUP code reading these without `?.` type-checks):
+  isConnected: boolean;
+  hardwareRevision: string;
+  firmwareVersion: string;
+  upSince: number;
+  isAdopting: boolean;
+
+  // UniFi smart-detect / Access / event metadata (always disabled on Hikvision):
+  isThirdPartyCamera: boolean;
+  isAdoptedByAccessApp: boolean;
+  isPairedWithAiPort: boolean;
+  smartDetectSettings: { enableTamperDetection?: boolean; [key: string]: unknown };
+  accessDeviceMetadata?: { featureFlags?: { supportUnlock?: boolean; [key: string]: unknown }; [key: string]: unknown };
+  lastMotion: number;
+  lastRing: number;
+  connectionHost: string;
+
+  // UniFi doorbell-specific (Hikvision DS-KB analogues exist but route via ISAPI):
+  enableNfc: boolean;
 
   /** Catch-all for anything UniFi-specific I haven't enumerated. */
   [key: string]: unknown;
@@ -463,6 +563,8 @@ export function defaultFeatureFlags(): HikvisionCameraConfig["featureFlags"] {
     hasLineCrossing: false,
     hasLineCrossingCounting: false,
     hasLineIn: false,
+    hasLuxCheck: false,
+    hasIcrSensitivity: false,
     hasMic: false,
     hasMotionZones: false,
     hasNfc: false,
@@ -473,6 +575,7 @@ export function defaultFeatureFlags(): HikvisionCameraConfig["featureFlags"] {
     hasSdCard: false,
     hasSmartDetect: false,
     hasSpeaker: false,
+    hasTamperDetection: false,
     hasWifi: false,
     hotplug: { audio: false, standaloneAdoption: false, video: false },
     isDoorbell: false,
@@ -490,18 +593,19 @@ export function defaultFeatureFlags(): HikvisionCameraConfig["featureFlags"] {
 
 /** Build a fully-default HikvisionCameraConfig. Use this as base for synthesizing
  *  IPC-as-single-channel or filling NVR channel info gaps. */
-export function defaultCameraConfig(overrides: Partial<HikvisionCameraConfig> & { id: number; name: string; online: boolean }): HikvisionCameraConfig {
+export function defaultCameraConfig(overrides: Partial<HikvisionCameraConfig> & { id: string; name: string; online: boolean }): HikvisionCameraConfig {
 
   return {
 
     // UniFi-shape required defaults (caller can override via spread)
+    mac: "",
     featureFlags: defaultFeatureFlags(),
     modelKey: "camera",
     videoCodec: "h264",
     recordingSettings: { mode: "always", prePaddingSecs: 0, postPaddingSecs: 0 },
     marketName: overrides.model ?? "",
     lcdMessage: { type: "", text: "", resetAt: 0 },
-    ispSettings: { irLedMode: "auto", irLedLevel: 0, isLockColorMode: false },
+    ispSettings: { irLedMode: "auto", irLedLevel: 0, isLockColorMode: false, icrCustomValue: 0 },
     channels: [],
     talkbackSettings: { typeFmt: "", samplingRate: 8000, channels: 1, bindAddr: "0.0.0.0", bindPort: 0 },
     isAdoptedByOther: false,
@@ -527,6 +631,19 @@ export function defaultCameraConfig(overrides: Partial<HikvisionCameraConfig> & 
     isProbingForWifi: false,
     hasSpeaker: false,
     speakerSettings: {},
+    isConnected: overrides.online ?? false,
+    hardwareRevision: "",
+    firmwareVersion: "",
+    upSince: 0,
+    isAdopting: false,
+    isThirdPartyCamera: false,
+    isAdoptedByAccessApp: false,
+    isPairedWithAiPort: false,
+    smartDetectSettings: { enableTamperDetection: false },
+    lastMotion: 0,
+    lastRing: 0,
+    connectionHost: "",
+    enableNfc: false,
 
     // Apply any caller-supplied overrides on top.
     ...overrides,
@@ -543,12 +660,13 @@ export interface HikvisionBootstrap {
   nvr: HikvisionNvrConfig;
   cameras: HikvisionCameraConfig[];
 
-  // UniFi-shape (always empty on Hikvision):
-  chimes?: unknown[];
-  lights?: unknown[];
-  liveviews?: unknown[];
-  sensors?: unknown[];
-  viewers?: unknown[];
+  // UniFi-shape (always empty on Hikvision; required so HBUP code spreads them
+  // without optional-chain checks):
+  chimes: ProtectChimeConfig[];
+  lights: unknown[];
+  liveviews: unknown[];
+  sensors: unknown[];
+  viewers: unknown[];
 
   /** Allow dynamic indexing (HBUP uses `bootstrap[category + "s"]`). */
   [key: string]: unknown;
@@ -568,38 +686,79 @@ export class HikvisionAuthError extends Error {
   }
 }
 
+/** HBUP-compat — UniFi ProtectApi accepts a logger-shaped object. */
+export interface ProtectLoggingShim {
+  debug?: (message: string, ...args: unknown[]) => void;
+  error?: (message: string, ...args: unknown[]) => void;
+  info?: (message: string, ...args: unknown[]) => void;
+  warn?: (message: string, ...args: unknown[]) => void;
+}
+
 export class HikvisionApi extends EventEmitter {
 
-  public readonly host: string;
-  public readonly port: number;
-  public readonly user: string;
-  public readonly password: string;
-  public readonly useHttps: boolean;
-  public readonly rtspPort: number;
-  public readonly rtspPathTemplate: string;
-  public readonly timeoutMs: number;
+  public host: string;
+  public port: number;
+  public user: string;
+  public password: string;
+  public useHttps: boolean;
+  public rtspPort: number;
+  public rtspPathTemplate: string;
+  public timeoutMs: number;
 
   /** UniFi rate-limit flag. Hikvision doesn't throttle ISAPI like UniFi does, so always false.
    *  Kept for HBUP code-path compatibility. */
   public readonly isThrottled: boolean = false;
+
+  /** Optional logger surface — populated when constructed via `new ProtectApi(log)`
+   *  HBUP-style. Internal code logs via `this.log?.warn(...)` only. */
+  public log?: ProtectLoggingShim;
 
   private bootstrapCache: HikvisionBootstrap | null = null;
   private digestState: DigestChallenge | null = null;
   private nc = 0;
   private dispatcher: Dispatcher;
 
-  constructor(config: HikvisionApiConfig) {
+  /** Constructor accepts either:
+   *  - `HikvisionApiConfig`     (our preferred, fully populated form)
+   *  - `ProtectLoggingShim`     (HBUP form — host/user/password set by `login()`)
+   *  - nothing                  (everything set later)
+   */
+  constructor(configOrLog?: HikvisionApiConfig | ProtectLoggingShim) {
 
     super();
 
-    this.host = config.host;
-    this.port = config.port ?? 80;
-    this.user = config.username;
-    this.password = config.password;
-    this.useHttps = config.useHttps ?? false;
-    this.rtspPort = config.rtspPort ?? 554;
-    this.rtspPathTemplate = config.rtspPathTemplate ?? "/Streaming/Channels/{ch}01";
-    this.timeoutMs = config.timeoutMs ?? 8000;
+    // Detect HBUP logger-only form: object missing `host`.
+    const isConfig = configOrLog && typeof configOrLog === "object" && "host" in configOrLog && typeof (configOrLog as HikvisionApiConfig).host === "string";
+
+    if(isConfig) {
+
+      const config = configOrLog as HikvisionApiConfig;
+
+      this.host = config.host;
+      this.port = config.port ?? 80;
+      this.user = config.username;
+      this.password = config.password;
+      this.useHttps = config.useHttps ?? false;
+      this.rtspPort = config.rtspPort ?? 554;
+      this.rtspPathTemplate = config.rtspPathTemplate ?? "/Streaming/Channels/{ch}01";
+      this.timeoutMs = config.timeoutMs ?? 8000;
+    } else {
+
+      // HBUP logger-only / empty form. Populate via login(host, user, pass).
+      this.host = "";
+      this.port = 80;
+      this.user = "";
+      this.password = "";
+      this.useHttps = false;
+      this.rtspPort = 554;
+      this.rtspPathTemplate = "/Streaming/Channels/{ch}01";
+      this.timeoutMs = 8000;
+
+      if(configOrLog) {
+
+        this.log = configOrLog as ProtectLoggingShim;
+      }
+    }
 
     // Self-signed certs accepted (Hikvision web certs are self-signed by default).
     this.dispatcher = new Agent({
@@ -631,45 +790,117 @@ export class HikvisionApi extends EventEmitter {
   }
 
   /** HBUP-compat — generic HTTP retrieve. UniFi uses this for /api/system/reboot etc.
-   *  Returns `{ok, status, statusCode}` to satisfy both UniFi-shape (`statusCode`)
-   *  and our own (`status`) consumers. */
-  public async retrieve(url: string, options: { method?: string; body?: Buffer | string } = {}): Promise<{ ok: boolean; status: number; statusCode: number }> {
+   *  Returns a Response-like wrapper carrying `statusCode`, plus `body` so HBUP
+   *  call sites that read JSON (`(await response.body.json())`) work. */
+  public async retrieve(url: string, options: { method?: string; body?: Buffer | string } = {}): Promise<{ ok: boolean; status: number; statusCode: number; body: { json(): Promise<unknown>; text(): Promise<string>; dump(): Promise<void> } }> {
 
     const u = new URL(url);
     const method = options.method ?? "GET";
     const response = await this.request(method, u.pathname + u.search, options.body);
 
-    await response.body.dump();
-
     const code = response.statusCode;
 
-    return { ok: code >= 200 && code < 300, status: code, statusCode: code };
+    return {
+
+      ok: code >= 200 && code < 300,
+      status: code,
+      statusCode: code,
+      body: {
+
+        json: () => response.body.json(),
+        text: () => response.body.text(),
+        dump: () => response.body.dump(),
+      },
+    };
   }
 
   /** HBUP-compat — UniFi method to mutate device config. We stub as no-op for now;
-   *  W4 Hikvision equivalents are per-feature ISAPI PUT (motion regions, IR mode etc). */
-  public async updateDevice(_device: unknown, _payload: unknown): Promise<unknown> {
+   *  W4 Hikvision equivalents are per-feature ISAPI PUT (motion regions, IR mode etc).
+   *  Accepts any device config (camera/NVR/chime) since HBUP doorbell.ts also
+   *  calls this on chimes; on Hikvision the chime path is dead. */
+  public async updateDevice<T extends HikvisionCameraConfig | HikvisionNvrConfig | ProtectChimeConfig>(_device: T, _payload: unknown): Promise<T | null> {
 
     return null;
   }
 
-  /** HBUP-compat — UniFi method that maps Response → bool. */
-  public responseOk(response: { statusCode?: number; status?: number } | null): boolean {
+  /** HBUP-compat — UniFi method that ensures RTSP is enabled on a camera and
+   *  returns the updated config. On Hikvision RTSP is always enabled at
+   *  `/Streaming/Channels/{ch}01`, so we return the device unchanged. */
+  public async enableRtsp(device: HikvisionCameraConfig): Promise<HikvisionCameraConfig> {
 
-    if(response === null) {
+    return device;
+  }
+
+  /** HBUP-compat — UniFi method that maps Response → bool.
+   *
+   *  Accepts either a Response-like object with `statusCode`/`status` or a raw
+   *  numeric status. HBUP code uses both call shapes interchangeably. */
+  public responseOk(response: { statusCode?: number; status?: number } | number | null | undefined): boolean {
+
+    if(response === null || response === undefined) {
 
       return false;
     }
 
-    const code = response.statusCode ?? response.status ?? 0;
+    const code = typeof response === "number" ? response : (response.statusCode ?? response.status ?? 0);
 
     return code >= 200 && code < 300;
+  }
+
+  /** HBUP-compat — UniFi method to fetch a JPEG snapshot from the controller.
+   *
+   *  On Hikvision the ISAPI `/Streaming/channels/{ch}/picture` endpoint returns
+   *  HTTP 503 "Device Busy" when an alertStream long-poll is active (which is
+   *  always, in our normal operation). Production snapshots therefore go
+   *  through the RTSP keyframe extraction path in hikvision-snapshot.ts.
+   *  This method exists only as a fall-through for HBUP code that calls
+   *  `ufpApi.getSnapshot()` after RTSP fails — we return null so the caller
+   *  uses its cached snapshot. W4 may implement an actual ISAPI fetch with
+   *  alertStream pause/resume around it. */
+  public async getSnapshot(_device: HikvisionCameraConfig, _options?: { height?: number; width?: number; usePackageCamera?: boolean }): Promise<Buffer | null> {
+
+    return null;
+  }
+
+  /** HBUP-compat — UniFi method that returns a WebSocket livestream binding.
+   *
+   *  Hikvision has no equivalent. Plugin code that reaches this fall-through
+   *  branch (e.g. `Debug.Video.HKSV.UseRtsp` feature disabled, which is the
+   *  HBUP default) should be replaced by RTSP+ffmpeg in W4. We return a
+   *  no-op stub that satisfies the ProtectLivestream interface so call sites
+   *  type-check, and `start()` always reports failure to push consumers
+   *  toward the RTSP code path. */
+  public createLivestream(): ProtectLivestream {
+
+    return {
+
+      start: async (): Promise<boolean> => false,
+      stop: (): void => undefined,
+      on: function(): ProtectLivestream { return this; },
+      off: function(): ProtectLivestream { return this; },
+      removeAllListeners: function(): ProtectLivestream { return this; },
+      initSegment: null,
+      segmentLength: 0,
+      isStarted: false,
+      getInitSegment: async (): Promise<Buffer | null> => null,
+    } as ProtectLivestream;
   }
 
   /** HBUP-compat — UniFi method to build endpoint URL. We adapt to ISAPI. */
   public getApiEndpoint(_endpoint: string): string {
 
     return this.baseUrl;
+  }
+
+  /** HBUP-compat — UniFi method that returns a WebSocket URL for talkback /
+   *  events. Hikvision uses HTTP long-poll alertStream + ISAPI two-way audio
+   *  endpoints, not WebSockets. Returning null disables HBUP code paths that
+   *  expect a WS endpoint (notably the talkback path in hikvision-stream.ts).
+   *  W4 may implement a real talkback strategy via FfmpegRecording's RTSP
+   *  audio backchannel + ISAPI `/Streaming/channels/{ch}/twoWayAudio`. */
+  public async getWsEndpoint(_kind: string, _params?: URLSearchParams): Promise<string | null> {
+
+    return null;
   }
 
   /** Base URL (no trailing slash). */
@@ -706,18 +937,34 @@ export class HikvisionApi extends EventEmitter {
   /** Verify credentials work + fetch deviceInfo + cameras list.
    *
    *  Mirrors HBUP's `login()` semantics: throws on credentials error, populates
-   *  `bootstrap` cache.
+   *  `bootstrap` cache. Accepts optional (host, user, password) for HBUP-style
+   *  call sites where the API was constructed with logger-only.
    *
    *  @returns The bootstrap data on success.
    *  @throws HikvisionAuthError on credentials/lockout.
    *  @throws Error on network/protocol issues.
    */
-  public async login(): Promise<HikvisionBootstrap> {
+  public async login(host?: string, user?: string, password?: string): Promise<HikvisionBootstrap> {
+
+    if(host !== undefined) {
+
+      this.host = host;
+    }
+
+    if(user !== undefined) {
+
+      this.user = user;
+    }
+
+    if(password !== undefined) {
+
+      this.password = password;
+    }
 
     const nvr = await this.deviceInfo();
     const cameras = await this.getCameras(nvr);
 
-    this.bootstrapCache = { nvr, cameras };
+    this.bootstrapCache = { nvr, cameras, chimes: [], lights: [], liveviews: [], sensors: [], viewers: [] };
 
     return this.bootstrapCache;
   }
@@ -770,7 +1017,7 @@ export class HikvisionApi extends EventEmitter {
 
       return [defaultCameraConfig({
 
-        id: 1,
+        id: "1",
         name: nvr.deviceName || nvr.model || `Camera ${nvr.serialNumber}`,
         online: true,
         model: nvr.model,
@@ -790,7 +1037,7 @@ export class HikvisionApi extends EventEmitter {
 
       for(let i = 1; i <= nvr.videoInputPortNum; i++) {
 
-        out.push(defaultCameraConfig({ id: i, name: `Channel ${i}`, online: true }));
+        out.push(defaultCameraConfig({ id: String(i), name: `Channel ${i}`, online: true }));
       }
 
       return out;
@@ -1047,7 +1294,7 @@ function parseChannelList(xml: string): HikvisionCameraConfig[] {
 
     out.push(defaultCameraConfig({
 
-      id,
+      id: String(id),
       name,
       online,
       sourceInputPortDescriptor: ip ? { ipAddress: ip, managePortNo: port, srcInputPort: srcPort } : undefined,

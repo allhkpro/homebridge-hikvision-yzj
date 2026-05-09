@@ -468,7 +468,7 @@ export class HikvisionCamera extends HikvisionDevice {
   private configureAccessFeatures(): boolean {
 
     // If the Access device doesn't have unlock capabilities, we're done.
-    if(!this.ufp.accessDeviceMetadata?.featureFlags.supportUnlock) {
+    if(!this.ufp.accessDeviceMetadata?.featureFlags?.supportUnlock) {
 
       return false;
     }

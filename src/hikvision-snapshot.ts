@@ -180,7 +180,7 @@ export class HikvisionSnapshot {
     // -i pipe:0                  Read input from standard input.
     const ffmpegOptions = [
 
-      "-r", this.protectCamera.stream.hksv?.rtspEntry?.channel.fps.toString() ?? "30",
+      "-r", (this.protectCamera.stream.hksv?.rtspEntry?.channel.fps ?? 30).toString(),
       "-probesize", buffer.length.toString(),
       "-f", "mp4",
       "-i", "pipe:0"
@@ -216,7 +216,7 @@ export class HikvisionSnapshot {
     const ffmpegOptions = [
 
       "-avioflags", "direct",
-      "-r", rtspEntry.channel.fps.toString(),
+      "-r", (rtspEntry.channel.fps ?? 30).toString(),
       "-probesize", this.protectCamera.stream.probesize.toString(),
       "-rtsp_transport", "tcp",
       "-i", rtspEntry.url

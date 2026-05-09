@@ -20,7 +20,8 @@ export class HikvisionTimeshiftBuffer extends EventEmitter {
   private _lastKeyframeTime: number;
   private _pendingDiscontinuity: boolean;
   private _segmentLength: number;
-  private eventHandlers: Record<string, ((segment: Buffer) => void) | (() => void)>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private eventHandlers: Record<string, (...args: any[]) => void>;
   private livestream?: FfmpegLivestreamProcess | ProtectLivestream;
   private readonly log: HomebridgePluginLogging;
   private readonly protectCamera: HikvisionCamera;
