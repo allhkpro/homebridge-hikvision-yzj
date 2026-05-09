@@ -5,14 +5,14 @@
 import type { CharacteristicValue, PlatformAccessory, Resolution, Service } from "homebridge";
 import type { DeepPartial, ProtectCameraChannelConfig, ProtectCameraConfig, ProtectEventAdd, ProtectEventPacket } from "unifi-protect";
 import { type Nullable, toStartCase } from "homebridge-plugin-utils";
-import { LivestreamManager } from "../protect-livestream.js";
-import type { MessageSwitchInterface } from "./protect-doorbell.js";
+import { LivestreamManager } from "../hikvision-livestream.js";
+import type { MessageSwitchInterface } from "./hikvision-doorbell.js";
 import { PROTECT_FFMPEG_AUDIO_FILTER_FFTNR } from "../settings.js";
-import type { ProtectCameraPackage } from "./protect-camera-package.js";
-import { ProtectDevice } from "./protect-device.js";
-import type { ProtectNvr } from "../protect-nvr.js";
-import { ProtectReservedNames } from "../protect-types.js";
-import { ProtectStreamingDelegate } from "../protect-stream.js";
+import type { ProtectCameraPackage } from "./hikvision-camera-package.js";
+import { HikvisionDevice } from "./hikvision-device.js";
+import type { HikvisionNvr } from "../hikvision-nvr.js";
+import { HikvisionReservedNames } from "../hikvision-types.js";
+import { HikvisionStreamingDelegate } from "../hikvision-stream.js";
 
 export interface RtspEntry {
 
@@ -32,7 +32,7 @@ type RtspOptions = Partial<{
   rtspEntries: RtspEntry[];
 }>;
 
-export class ProtectCamera extends ProtectDevice {
+export class HikvisionCamera extends HikvisionDevice {
 
   // HomeKit resolution tables for the two standard aspect ratios. These are the base resolutions we advertise...consumers apply their own FPS logic.
   protected static readonly RESOLUTIONS_4X3 = [ [ 3840, 2880 ], [ 2560, 1920 ], [ 1920, 1440 ], [ 1280, 960 ], [ 1024, 768 ], [ 640, 480 ], [ 480, 360 ], [ 320, 240 ] ];
@@ -47,11 +47,11 @@ export class ProtectCamera extends ProtectDevice {
   public messageSwitches: Map<string, MessageSwitchInterface>;
   public packageCamera?: Nullable<ProtectCameraPackage>;
   private rtspEntries: RtspEntry[];
-  public stream?: ProtectStreamingDelegate;
+  public stream?: HikvisionStreamingDelegate;
   public ufp: ProtectCameraConfig;
 
   // Create an instance.
-  constructor(nvr: ProtectNvr, device: ProtectCameraConfig, accessory: PlatformAccessory) {
+  constructor(nvr: HikvisionNvr, device: ProtectCameraConfig, accessory: PlatformAccessory) {
 
     super(nvr, accessory);
 
@@ -316,7 +316,7 @@ export class ProtectCamera extends ProtectDevice {
     // Detect UniFi Access unlock events surfaced in Protect.
     if((packet.header.modelKey === "event") && (payload.metadata?.action === "open_door") && payload.metadata.openSuccess) {
 
-      const lockService = this.accessory.getServiceById(this.hap.Service.LockMechanism, ProtectReservedNames.LOCK_ACCESS);
+      const lockService = this.accessory.getServiceById(this.hap.Service.LockMechanism, HikvisionReservedNames.LOCK_ACCESS);
 
       if(!lockService) {
 
@@ -474,13 +474,13 @@ export class ProtectCamera extends ProtectDevice {
     }
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.LockMechanism, this.hasFeature("UniFi.Access.Lock"), ProtectReservedNames.LOCK_ACCESS)) {
+    if(!this.validService(this.hap.Service.LockMechanism, this.hasFeature("UniFi.Access.Lock"), HikvisionReservedNames.LOCK_ACCESS)) {
 
       return false;
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.LockMechanism, this.accessoryName, ProtectReservedNames.LOCK_ACCESS);
+    const service = this.acquireService(this.hap.Service.LockMechanism, this.accessoryName, HikvisionReservedNames.LOCK_ACCESS);
 
     // Fail gracefully.
     if(!service) {
@@ -553,7 +553,7 @@ export class ProtectCamera extends ProtectDevice {
     this.detectLicensePlate = this.getFeatureValue("Motion.SmartDetect.ObjectSensors.LicensePlate")?.split("-").filter(x => x.length).map(x => x.toUpperCase()) ?? [];
 
     // Check if we have disabled specific license plate smart motion object contact sensors, and if so, remove them.
-    for(const objectService of this.accessory.services.filter(x => x.subtype?.startsWith(ProtectReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "."))) {
+    for(const objectService of this.accessory.services.filter(x => x.subtype?.startsWith(HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "."))) {
 
       // Do we have smart motion detection as well as license plate telemetry available to us and is this license plate configured? If so, move on.
       if(this.ufp.featureFlags.hasSmartDetect && this.ufp.featureFlags.smartDetectTypes.includes("licensePlate") && objectService.subtype &&
@@ -571,7 +571,7 @@ export class ProtectCamera extends ProtectDevice {
     if(!this.hints.smartDetectSensors) {
 
       // Check for object-centric contact sensors that are no longer enabled and remove them.
-      for(const objectService of this.accessory.services.filter(x => x.subtype?.startsWith(ProtectReservedNames.CONTACT_MOTION_SMARTDETECT + "."))) {
+      for(const objectService of this.accessory.services.filter(x => x.subtype?.startsWith(HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT + "."))) {
 
         // We don't have this contact sensor enabled, remove it.
         this.accessory.removeService(objectService);
@@ -613,7 +613,7 @@ export class ProtectCamera extends ProtectDevice {
       for(const smartDetectType of [ ...this.ufp.featureFlags.smartDetectAudioTypes, ...this.ufp.featureFlags.smartDetectTypes ].sort()) {
 
         if(addSmartDetectContactSensor(this.accessoryName + " " + toStartCase(smartDetectType),
-          ProtectReservedNames.CONTACT_MOTION_SMARTDETECT + "." + smartDetectType, "Unable to add smart motion contact sensor for " + smartDetectType + " detection.")) {
+          HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT + "." + smartDetectType, "Unable to add smart motion contact sensor for " + smartDetectType + " detection.")) {
 
           enabledContactSensors.push(smartDetectType);
         }
@@ -631,7 +631,7 @@ export class ProtectCamera extends ProtectDevice {
       for(const licenseOption of this.detectLicensePlate.filter(plate => plate.length)) {
 
         if(addSmartDetectContactSensor(this.accessoryName + " License Plate " + licenseOption,
-          ProtectReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "." + licenseOption,
+          HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "." + licenseOption,
           "Unable to add smart motion license plate contact sensor for " + licenseOption + ".")) {
 
           enabledContactSensors.push(licenseOption);
@@ -675,7 +675,7 @@ export class ProtectCamera extends ProtectDevice {
   private configureDoorbellMuteSwitch(): boolean {
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Switch, this.hasFeature("Doorbell.Mute"), ProtectReservedNames.SWITCH_DOORBELL_MUTE) ||
+    if(!this.validService(this.hap.Service.Switch, this.hasFeature("Doorbell.Mute"), HikvisionReservedNames.SWITCH_DOORBELL_MUTE) ||
       !this.accessory.getService(this.hap.Service.Doorbell)) {
 
       delete this.accessory.context.doorbellMuted;
@@ -684,7 +684,7 @@ export class ProtectCamera extends ProtectDevice {
     }
 
     // Add the switch to the camera, if needed.
-    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Doorbell Mute", ProtectReservedNames.SWITCH_DOORBELL_MUTE);
+    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Doorbell Mute", HikvisionReservedNames.SWITCH_DOORBELL_MUTE);
 
     // Fail gracefully.
     if(!service) {
@@ -719,7 +719,7 @@ export class ProtectCamera extends ProtectDevice {
     let doorbellService = this.accessory.getService(this.hap.Service.Doorbell);
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Switch, this.hasFeature("Doorbell.Trigger"), ProtectReservedNames.SWITCH_DOORBELL_TRIGGER)) {
+    if(!this.validService(this.hap.Service.Switch, this.hasFeature("Doorbell.Trigger"), HikvisionReservedNames.SWITCH_DOORBELL_TRIGGER)) {
 
       // Since we aren't enabling the doorbell trigger on this camera, remove the doorbell service if the camera isn't actually doorbell-capable hardware.
       if(!this.ufp.featureFlags.isDoorbell && doorbellService) {
@@ -749,7 +749,7 @@ export class ProtectCamera extends ProtectDevice {
     }
 
     // Add the switch to the camera, if needed.
-    const triggerService = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Doorbell Trigger", ProtectReservedNames.SWITCH_DOORBELL_TRIGGER);
+    const triggerService = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Doorbell Trigger", HikvisionReservedNames.SWITCH_DOORBELL_TRIGGER);
 
     // Fail gracefully.
     if(!triggerService) {
@@ -980,10 +980,10 @@ export class ProtectCamera extends ProtectDevice {
     // Our supported resolutions range from 4K through 320p.
     if(this.is4x3AspectRatio(rtspEntries[0].resolution[0], rtspEntries[0].resolution[1])) {
 
-      validResolutions = [...ProtectCamera.RESOLUTIONS_4X3];
+      validResolutions = [...HikvisionCamera.RESOLUTIONS_4X3];
     } else {
 
-      validResolutions = [...ProtectCamera.RESOLUTIONS_16X9];
+      validResolutions = [...HikvisionCamera.RESOLUTIONS_16X9];
     }
 
     // Generate a list of valid resolutions that support both 30 and 15fps.
@@ -1095,7 +1095,7 @@ export class ProtectCamera extends ProtectDevice {
     }
 
     // Configure the video stream with our resolutions.
-    this.stream = new ProtectStreamingDelegate(this, this.rtspEntries.map(x => x.resolution));
+    this.stream = new HikvisionStreamingDelegate(this, this.rtspEntries.map(x => x.resolution));
 
     // If the user hasn't overriden our defaults, make sure we account for constrained hardware environments.
     if(!this.hints.recordingDefault) {
@@ -1154,7 +1154,7 @@ export class ProtectCamera extends ProtectDevice {
   private configureHksvRecordingSwitch(): boolean {
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Switch, this.hasFeature("Video.HKSV.Recording.Switch"), ProtectReservedNames.SWITCH_HKSV_RECORDING)) {
+    if(!this.validService(this.hap.Service.Switch, this.hasFeature("Video.HKSV.Recording.Switch"), HikvisionReservedNames.SWITCH_HKSV_RECORDING)) {
 
       // Remove our stateful context since it's unneeded.
       delete this.accessory.context.hksvRecordingDisabled;
@@ -1163,7 +1163,7 @@ export class ProtectCamera extends ProtectDevice {
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " HKSV Recording", ProtectReservedNames.SWITCH_HKSV_RECORDING);
+    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " HKSV Recording", HikvisionReservedNames.SWITCH_HKSV_RECORDING);
 
     // Fail gracefully.
     if(!service) {
@@ -1199,13 +1199,13 @@ export class ProtectCamera extends ProtectDevice {
 
     // Validate whether we should have this service enabled.
     if(!this.validService(this.hap.Service.Lightbulb, this.ufp.featureFlags.hasInfrared && this.ufp.featureFlags.hasIcrSensitivity &&
-      this.hasFeature("Device.NightVision.Dimmer"), ProtectReservedNames.LIGHTBULB_NIGHTVISION)) {
+      this.hasFeature("Device.NightVision.Dimmer"), HikvisionReservedNames.LIGHTBULB_NIGHTVISION)) {
 
       return false;
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.Lightbulb, this.accessoryName + " Night Vision", ProtectReservedNames.LIGHTBULB_NIGHTVISION);
+    const service = this.acquireService(this.hap.Service.Lightbulb, this.accessoryName + " Night Vision", HikvisionReservedNames.LIGHTBULB_NIGHTVISION);
 
     // Fail gracefully.
     if(!service) {
@@ -1371,7 +1371,7 @@ export class ProtectCamera extends ProtectDevice {
 
     // The Protect controller supports three modes for recording on a camera: always, detections, and never. We create switches for each of the modes.
     for(const ufpRecordingSwitchType of
-      [  ProtectReservedNames.SWITCH_UFP_RECORDING_ALWAYS, ProtectReservedNames.SWITCH_UFP_RECORDING_DETECTIONS, ProtectReservedNames.SWITCH_UFP_RECORDING_NEVER ]) {
+      [  HikvisionReservedNames.SWITCH_UFP_RECORDING_ALWAYS, HikvisionReservedNames.SWITCH_UFP_RECORDING_DETECTIONS, HikvisionReservedNames.SWITCH_UFP_RECORDING_NEVER ]) {
 
       const ufpRecordingSetting = ufpRecordingSwitchType.slice(ufpRecordingSwitchType.lastIndexOf(".") + 1);
 
@@ -1426,7 +1426,7 @@ export class ProtectCamera extends ProtectDevice {
 
         // Update all the other recording switches.
         for(const otherUfpSwitch of
-          [ ProtectReservedNames.SWITCH_UFP_RECORDING_ALWAYS, ProtectReservedNames.SWITCH_UFP_RECORDING_DETECTIONS, ProtectReservedNames.SWITCH_UFP_RECORDING_NEVER ]) {
+          [ HikvisionReservedNames.SWITCH_UFP_RECORDING_ALWAYS, HikvisionReservedNames.SWITCH_UFP_RECORDING_DETECTIONS, HikvisionReservedNames.SWITCH_UFP_RECORDING_NEVER ]) {
 
           // Don't update ourselves a second time.
           if(ufpRecordingSwitchType === otherUfpSwitch) {
@@ -1520,17 +1520,17 @@ export class ProtectCamera extends ProtectDevice {
 
     if(this.hasFeature("Device.NightVision.Dimmer")) {
 
-      this.accessory.getServiceById(this.hap.Service.Lightbulb, ProtectReservedNames.LIGHTBULB_NIGHTVISION)?.
+      this.accessory.getServiceById(this.hap.Service.Lightbulb, HikvisionReservedNames.LIGHTBULB_NIGHTVISION)?.
         updateCharacteristic(this.hap.Characteristic.On, this.nightVision);
 
-      this.accessory.getServiceById(this.hap.Service.Lightbulb, ProtectReservedNames.LIGHTBULB_NIGHTVISION)?.
+      this.accessory.getServiceById(this.hap.Service.Lightbulb, HikvisionReservedNames.LIGHTBULB_NIGHTVISION)?.
         updateCharacteristic(this.hap.Characteristic.Brightness, this.nightVisionBrightness);
     }
 
     // Update the status indicator light switch.
     if(this.hasFeature("Device.StatusLed.Switch")) {
 
-      this.accessory.getServiceById(this.hap.Service.Switch, ProtectReservedNames.SWITCH_STATUS_LED)?.
+      this.accessory.getServiceById(this.hap.Service.Switch, HikvisionReservedNames.SWITCH_STATUS_LED)?.
         updateCharacteristic(this.hap.Characteristic.On, this.statusLed);
     }
 
@@ -1539,7 +1539,7 @@ export class ProtectCamera extends ProtectDevice {
 
       // Update all the switch states.
       for(const ufpRecordingSwitchType of
-        [  ProtectReservedNames.SWITCH_UFP_RECORDING_ALWAYS, ProtectReservedNames.SWITCH_UFP_RECORDING_DETECTIONS, ProtectReservedNames.SWITCH_UFP_RECORDING_NEVER ]) {
+        [  HikvisionReservedNames.SWITCH_UFP_RECORDING_ALWAYS, HikvisionReservedNames.SWITCH_UFP_RECORDING_DETECTIONS, HikvisionReservedNames.SWITCH_UFP_RECORDING_NEVER ]) {
 
         const ufpRecordingSetting = ufpRecordingSwitchType.slice(ufpRecordingSwitchType.lastIndexOf(".") + 1);
 

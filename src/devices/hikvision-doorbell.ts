@@ -7,10 +7,10 @@ import type { DeepPartial, ProtectCameraConfig, ProtectCameraLcdMessageConfig, P
   ProtectNvrConfig } from "unifi-protect";
 import { PLATFORM_NAME, PLUGIN_NAME, PROTECT_DOORBELL_AUTHSENSOR_DURATION, PROTECT_DOORBELL_CHIME_DURATION_DIGITAL } from "../settings.js";
 import { sanitizeName, toStartCase } from "homebridge-plugin-utils";
-import { ProtectCamera } from "./protect-camera.js";
-import { ProtectCameraPackage } from "./protect-camera-package.js";
-import type { ProtectNvr } from "../protect-nvr.js";
-import { ProtectReservedNames } from "../protect-types.js";
+import { HikvisionCamera } from "./hikvision-camera.js";
+import { ProtectCameraPackage } from "./hikvision-camera-package.js";
+import type { HikvisionNvr } from "../hikvision-nvr.js";
+import { HikvisionReservedNames } from "../hikvision-types.js";
 
 // A doorbell message entry.
 interface MessageInterface {
@@ -27,14 +27,14 @@ export interface MessageSwitchInterface extends MessageInterface {
   state: boolean;
 }
 
-export class ProtectDoorbell extends ProtectCamera {
+export class HikvisionDoorbell extends HikvisionCamera {
 
   private chimeDigitalDuration: number;
   private defaultMessageDuration: number;
   private isMessagesEnabled: boolean;
   private isMessagesFromControllerEnabled: boolean;
 
-  constructor(nvr: ProtectNvr, device: ProtectCameraConfig, accessory: PlatformAccessory) {
+  constructor(nvr: HikvisionNvr, device: ProtectCameraConfig, accessory: PlatformAccessory) {
 
     super(nvr, device, accessory);
 
@@ -245,7 +245,7 @@ export class ProtectDoorbell extends ProtectCamera {
 
     // The Protect controller supports three modes for attached, physical chimes on a doorbell: none, mechanical, and digital. We create switches for each of the modes.
     for(const physicalChimeType of
-      [ ProtectReservedNames.SWITCH_DOORBELL_CHIME_NONE, ProtectReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL, ProtectReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL ]) {
+      [ HikvisionReservedNames.SWITCH_DOORBELL_CHIME_NONE, HikvisionReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL, HikvisionReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL ]) {
 
       const chimeSetting = physicalChimeType.slice(physicalChimeType.lastIndexOf(".") + 1);
 
@@ -299,8 +299,8 @@ export class ProtectDoorbell extends ProtectCamera {
         this.ufp = newDevice;
 
         // Update all the other physical chime switches.
-        for(const otherChimeSwitch of [ ProtectReservedNames.SWITCH_DOORBELL_CHIME_NONE, ProtectReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL,
-          ProtectReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL ]) {
+        for(const otherChimeSwitch of [ HikvisionReservedNames.SWITCH_DOORBELL_CHIME_NONE, HikvisionReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL,
+          HikvisionReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL ]) {
 
           // Don't update ourselves a second time.
           if(physicalChimeType === otherChimeSwitch) {
@@ -334,13 +334,13 @@ export class ProtectDoorbell extends ProtectCamera {
   private configureProtectChimeLightbulb(): boolean {
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Lightbulb, this.hasFeature("Doorbell.Volume.Dimmer"), ProtectReservedNames.LIGHTBULB_DOORBELL_VOLUME)) {
+    if(!this.validService(this.hap.Service.Lightbulb, this.hasFeature("Doorbell.Volume.Dimmer"), HikvisionReservedNames.LIGHTBULB_DOORBELL_VOLUME)) {
 
       return false;
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.Lightbulb, this.accessoryName + " Chime Volume", ProtectReservedNames.LIGHTBULB_DOORBELL_VOLUME);
+    const service = this.acquireService(this.hap.Service.Lightbulb, this.accessoryName + " Chime Volume", HikvisionReservedNames.LIGHTBULB_DOORBELL_VOLUME);
 
     if(!service) {
 
@@ -385,13 +385,13 @@ export class ProtectDoorbell extends ProtectCamera {
     // The authentication contact sensor is disabled by default unless the user enables it. We only make it available if we have at least one of the
     // fingerprint sensor or the NFC sensor available.
     if(!this.validService(this.hap.Service.ContactSensor, this.hasFeature("Doorbell.AuthSensor") && (this.ufp.enableNfc || this.ufp.featureFlags.hasFingerprintSensor),
-      ProtectReservedNames.CONTACT_AUTHSENSOR)) {
+      HikvisionReservedNames.CONTACT_AUTHSENSOR)) {
 
       return false;
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.ContactSensor, this.accessoryName + " Authenticated", ProtectReservedNames.CONTACT_AUTHSENSOR);
+    const service = this.acquireService(this.hap.Service.ContactSensor, this.accessoryName + " Authenticated", HikvisionReservedNames.CONTACT_AUTHSENSOR);
 
     if(!service) {
 
@@ -431,9 +431,9 @@ export class ProtectDoorbell extends ProtectCamera {
       }
 
       // We explicitly want to trigger our set event handler, which will complete this action.
-      this.accessory.getServiceById(this.hap.Service.Lightbulb, ProtectReservedNames.LIGHTBULB_DOORBELL_VOLUME)
+      this.accessory.getServiceById(this.hap.Service.Lightbulb, HikvisionReservedNames.LIGHTBULB_DOORBELL_VOLUME)
         ?.setCharacteristic(this.hap.Characteristic.Brightness, volume);
-      this.accessory.getServiceById(this.hap.Service.Lightbulb, ProtectReservedNames.LIGHTBULB_DOORBELL_VOLUME)
+      this.accessory.getServiceById(this.hap.Service.Lightbulb, HikvisionReservedNames.LIGHTBULB_DOORBELL_VOLUME)
         ?.setCharacteristic(this.hap.Characteristic.On, volume > 0);
     });
 
@@ -535,7 +535,7 @@ export class ProtectDoorbell extends ProtectCamera {
 
       // Update all the switch states.
       for(const physicalChimeType of
-        [ ProtectReservedNames.SWITCH_DOORBELL_CHIME_NONE, ProtectReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL, ProtectReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL ]) {
+        [ HikvisionReservedNames.SWITCH_DOORBELL_CHIME_NONE, HikvisionReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL, HikvisionReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL ]) {
 
         // Update state based on the physical chime mode.
         this.accessory.getServiceById(this.hap.Service.Switch, physicalChimeType)?.
@@ -547,20 +547,20 @@ export class ProtectDoorbell extends ProtectCamera {
   }
 
   // Return the physical chime duration, in milliseconds.
-  private getPhysicalChimeDuration(physicalChimeType: ProtectReservedNames): number {
+  private getPhysicalChimeDuration(physicalChimeType: HikvisionReservedNames): number {
 
     // Set the physical chime duration to correspond to the settings that Protect configures when selecting different physical chime types.
     switch(physicalChimeType) {
 
-      case ProtectReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL:
+      case HikvisionReservedNames.SWITCH_DOORBELL_CHIME_DIGITAL:
 
         return this.chimeDigitalDuration;
 
-      case ProtectReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL:
+      case HikvisionReservedNames.SWITCH_DOORBELL_CHIME_MECHANICAL:
 
         return 300;
 
-      case ProtectReservedNames.SWITCH_DOORBELL_CHIME_NONE:
+      case HikvisionReservedNames.SWITCH_DOORBELL_CHIME_NONE:
       default:
 
         return 0;
@@ -762,7 +762,7 @@ export class ProtectDoorbell extends ProtectCamera {
       this.clearTimer("contactAuth");
 
       // Grab the service, if we've configured it.
-      const service = this.accessory.getServiceById(this.hap.Service.ContactSensor, ProtectReservedNames.CONTACT_AUTHSENSOR);
+      const service = this.accessory.getServiceById(this.hap.Service.ContactSensor, HikvisionReservedNames.CONTACT_AUTHSENSOR);
 
       // We've failed to authenticate, we're done.
       if(!payload.metadata?.fingerprint?.ulpId && !payload.metadata?.nfc?.ulpId) {
@@ -836,7 +836,7 @@ export class ProtectDoorbell extends ProtectCamera {
 
       if(ring && ("volume" in ring)) {
 
-        const service = this.accessory.getServiceById(this.hap.Service.Lightbulb, ProtectReservedNames.LIGHTBULB_DOORBELL_VOLUME);
+        const service = this.accessory.getServiceById(this.hap.Service.Lightbulb, HikvisionReservedNames.LIGHTBULB_DOORBELL_VOLUME);
 
         service?.updateCharacteristic(this.hap.Characteristic.Brightness, ring.volume ?? 0);
         service?.updateCharacteristic(this.hap.Characteristic.On, (ring.volume ?? 0) > 0);

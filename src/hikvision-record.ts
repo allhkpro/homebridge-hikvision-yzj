@@ -9,13 +9,13 @@
 import type { API, CameraRecordingConfiguration, CameraRecordingDelegate, HAP, PlatformAccessory, RecordingPacket } from "homebridge";
 import { BackpressureWriter, FfmpegRecordingProcess, type HomebridgePluginLogging, type Nullable, formatBps } from "homebridge-plugin-utils";
 import { PROTECT_HKSV_TIMEOUT, PROTECT_HKSV_TIMESHIFT_BUFFER_MAXDURATION } from "./settings.js";
-import type { ProtectCamera, RtspEntry } from "./devices/index.js";
+import type { HikvisionCamera, RtspEntry } from "./devices/index.js";
 import { HDSProtocolSpecificErrorReason } from "homebridge";
-import { ProtectTimeshiftBuffer } from "./protect-timeshift.js";
+import { HikvisionTimeshiftBuffer } from "./hikvision-timeshift.js";
 import { setTimeout as delay } from "node:timers/promises";
 
 // Camera recording delegate implementation for Protect.
-export class ProtectRecordingDelegate implements CameraRecordingDelegate {
+export class HikvisionRecordingDelegate implements CameraRecordingDelegate {
 
   private _isRecording: boolean;
   private _isTransmitting: boolean;
@@ -31,17 +31,17 @@ export class ProtectRecordingDelegate implements CameraRecordingDelegate {
   private readonly log: HomebridgePluginLogging;
   private maxPacingDelay: number;
   private pacingStartTime: number;
-  private readonly protectCamera: ProtectCamera;
+  private readonly protectCamera: HikvisionCamera;
   private recordingConfig?: CameraRecordingConfiguration;
   public rtspEntry: Nullable<RtspEntry>;
   private segmentWriter?: BackpressureWriter;
-  public readonly timeshift: ProtectTimeshiftBuffer;
+  public readonly timeshift: HikvisionTimeshiftBuffer;
   private timeshiftedSegments: number;
   private transmitListener?: ((segment: Buffer) => void);
   private transmittedSegments: number;
 
   // Create an instance of the HKSV recording delegate.
-  constructor(protectCamera: ProtectCamera) {
+  constructor(protectCamera: HikvisionCamera) {
 
     this._isRecording = false;
     this._isTransmitting = false;
@@ -57,7 +57,7 @@ export class ProtectRecordingDelegate implements CameraRecordingDelegate {
     this.pacingStartTime = 0;
     this.protectCamera = protectCamera;
     this.rtspEntry = null;
-    this.timeshift = new ProtectTimeshiftBuffer(protectCamera);
+    this.timeshift = new HikvisionTimeshiftBuffer(protectCamera);
     this.timeshiftedSegments = 0;
     this.transmittedSegments = 0;
   }

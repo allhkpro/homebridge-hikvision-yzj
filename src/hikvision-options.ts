@@ -8,9 +8,9 @@ import { PROTECT_DEVICE_REMOVAL_DELAY_INTERVAL, PROTECT_DOORBELL_CHIME_DURATION_
 import type { FeatureOptionEntry } from "homebridge-plugin-utils";
 
 // Plugin configuration options.
-export interface ProtectOptions {
+export interface HikvisionOptions {
 
-  controllers: ProtectNvrOptions[];
+  controllers: HikvisionNvrOptions[];
   debugAll: boolean;
   options: string[];
   ringDelay: number;
@@ -19,7 +19,7 @@ export interface ProtectOptions {
 }
 
 // NVR configuration options.
-export interface ProtectNvrOptions {
+export interface HikvisionNvrOptions {
 
   address: string;
   doorbellMessages?: {
@@ -46,7 +46,7 @@ export interface ProtectNvrOptions {
 // hasSmartObjectType:  Smart object detection capability that must exist for this option to be exposed.
 // isNotProperty:       Properties that must specifically not exist on the device object for this option to be exposed.
 // modelKey:            Device categories that the option applies to, or "all" for any device type.
-interface ProtectFeatureOption extends FeatureOptionEntry {
+interface HikvisionFeatureOption extends FeatureOptionEntry {
 
   hasAccessFeature?: string[];
   hasCameraFeature?: string[];
@@ -77,7 +77,7 @@ export const featureOptionCategories = [
   { description: "HomeKit Secure Video", isNotProperty: ["isThirdPartyCamera"], modelKey: ["camera"], name: "Video.HKSV" }
 ];
 
-export const featureOptions: Record<string, ProtectFeatureOption[]> = {
+export const featureOptions: Record<string, HikvisionFeatureOption[]> = {
 
   // Audio options.
   "Audio": [

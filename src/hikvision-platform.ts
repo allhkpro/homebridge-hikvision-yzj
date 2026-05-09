@@ -4,20 +4,20 @@
  */
 import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from "homebridge";
 import { FeatureOptions, FfmpegCodecs, RtpPortAllocator } from "homebridge-plugin-utils";
-import { type ProtectNvrOptions, type ProtectOptions, featureOptionCategories, featureOptions } from "./protect-options.js";
+import { type HikvisionNvrOptions, type HikvisionOptions, featureOptionCategories, featureOptions } from "./hikvision-options.js";
 import { APIEvent } from "homebridge";
 import { PROTECT_MQTT_TOPIC } from "./settings.js";
-import { ProtectNvr } from "./protect-nvr.js";
+import { HikvisionNvr } from "./hikvision-nvr.js";
 import ffmpegPath from "ffmpeg-for-homebridge";
 import util from "node:util";
 
-export class ProtectPlatform implements DynamicPlatformPlugin {
+export class HikvisionPlatform implements DynamicPlatformPlugin {
 
   public accessories: PlatformAccessory[];
   public readonly api: API;
   public readonly codecSupport!: FfmpegCodecs;
-  public readonly config: ProtectOptions;
-  private readonly controllers: ProtectNvr[];
+  public readonly config: HikvisionOptions;
+  private readonly controllers: HikvisionNvr[];
   public readonly featureOptions: FeatureOptions;
   public readonly log: Logging;
   public readonly rtpPorts: RtpPortAllocator;
@@ -36,7 +36,7 @@ export class ProtectPlatform implements DynamicPlatformPlugin {
     // Plugin options into our config variables.
     this.config = {
 
-      controllers: (config?.controllers as ProtectNvrOptions[] | undefined) ?? [],
+      controllers: (config?.controllers as HikvisionNvrOptions[] | undefined) ?? [],
       debugAll: config?.debug === true,
       options: (config?.options as string[] | undefined) ?? [],
       ringDelay: (config?.ringDelay as number | undefined) ?? 0,
@@ -84,7 +84,7 @@ export class ProtectPlatform implements DynamicPlatformPlugin {
       // MQTT topic to use.
       controllerConfig.mqttTopic ||= PROTECT_MQTT_TOPIC;
 
-      this.controllers.push(new ProtectNvr(this, controllerConfig));
+      this.controllers.push(new HikvisionNvr(this, controllerConfig));
     }
 
     // Probe our FFmpeg capabilities.

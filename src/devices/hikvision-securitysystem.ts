@@ -4,17 +4,17 @@
  */
 import type { CharacteristicValue, PlatformAccessory } from "homebridge";
 import { acquireService, validService } from "homebridge-plugin-utils";
-import { ProtectBase } from "./protect-device.js";
-import type { ProtectNvr } from "../protect-nvr.js";
-import { ProtectReservedNames } from "../protect-types.js";
+import { HikvisionBase } from "./hikvision-device.js";
+import type { HikvisionNvr } from "../hikvision-nvr.js";
+import { HikvisionReservedNames } from "../hikvision-types.js";
 
-export class ProtectSecuritySystem extends ProtectBase {
+export class HikvisionSecuritySystem extends HikvisionBase {
 
   public accessory: PlatformAccessory;
   private isAlarmTriggered: boolean;
 
   // Create an instance.
-  constructor(nvr: ProtectNvr, accessory: PlatformAccessory) {
+  constructor(nvr: HikvisionNvr, accessory: PlatformAccessory) {
 
     super(nvr);
 
@@ -409,7 +409,7 @@ export class ProtectSecuritySystem extends ProtectBase {
         targetAccessory.context.detectMotion = targetState;
 
         // Update the switch service, if present.
-        const motionSwitch = targetAccessory.getServiceById(this.hap.Service.Switch, ProtectReservedNames.SWITCH_MOTION_SENSOR);
+        const motionSwitch = targetAccessory.getServiceById(this.hap.Service.Switch, HikvisionReservedNames.SWITCH_MOTION_SENSOR);
 
         if(motionSwitch) {
 

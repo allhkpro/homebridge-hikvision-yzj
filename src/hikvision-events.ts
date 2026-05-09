@@ -6,28 +6,28 @@ import type { API, HAP, Service } from "homebridge";
 import type { HomebridgePluginLogging, Nullable } from "homebridge-plugin-utils";
 import type { ProtectApi, ProtectEventAdd, ProtectEventMetadata, ProtectEventMetadataDetectedThumbnail, ProtectEventPacket,
   ProtectKnownDeviceTypes } from "unifi-protect";
-import { ProtectCamera, type ProtectDevice, ProtectDoorbell } from "./devices/index.js";
-import { type ProtectDeviceConfigTypes, ProtectReservedNames } from "./protect-types.js";
+import { HikvisionCamera, type HikvisionDevice, HikvisionDoorbell } from "./devices/index.js";
+import { type ProtectDeviceConfigTypes, HikvisionReservedNames } from "./hikvision-types.js";
 import { EventEmitter } from "node:events";
 import { PROTECT_DOORBELL_TRIGGER_DURATION } from "./settings.js";
-import type { ProtectNvr } from "./protect-nvr.js";
-import type { ProtectPlatform } from "./protect-platform.js";
+import type { HikvisionNvr } from "./hikvision-nvr.js";
+import type { HikvisionPlatform } from "./hikvision-platform.js";
 
-export class ProtectEvents extends EventEmitter {
+export class HikvisionEvents extends EventEmitter {
 
   private api: API;
   private hap: HAP;
   private log: HomebridgePluginLogging;
   private mqttPublishTelemetry: boolean;
-  private nvr: ProtectNvr;
+  private nvr: HikvisionNvr;
   private readonly eventTimers: Map<string, NodeJS.Timeout>;
   private ufpApi: ProtectApi;
   private ufpDeviceState: Record<string, ProtectDeviceConfigTypes>;
-  private platform: ProtectPlatform;
+  private platform: HikvisionPlatform;
   private unsupportedDevices: Record<string, boolean>;
 
   // Initialize an instance of our Protect events handler.
-  constructor(nvr: ProtectNvr) {
+  constructor(nvr: HikvisionNvr) {
 
     super();
 
@@ -97,7 +97,7 @@ export class ProtectEvents extends EventEmitter {
   private ufpUpdates(packet: ProtectEventPacket): void {
 
     const payload = packet.payload as ProtectDeviceConfigTypes;
-    let protectDevice: Nullable<ProtectDevice>;
+    let protectDevice: Nullable<HikvisionDevice>;
 
     switch(packet.header.modelKey) {
 
@@ -123,7 +123,7 @@ export class ProtectEvents extends EventEmitter {
 
         // Detect when a camera needs to be reconfigured as a doorbell. Cameras and doorbells share the same modelKey...the isDoorbell flag in featureFlags is the only
         // differentiator, and it may not be populated when the device is first adopted. Once it arrives, we tear down the camera and recreate it as a doorbell.
-        if((protectDevice instanceof ProtectCamera) && !(protectDevice instanceof ProtectDoorbell) && protectDevice.ufp.featureFlags.isDoorbell) {
+        if((protectDevice instanceof HikvisionCamera) && !(protectDevice instanceof HikvisionDoorbell) && protectDevice.ufp.featureFlags.isDoorbell) {
 
           this.nvr.reconfigureAsDoorbell(protectDevice);
 
@@ -273,7 +273,7 @@ export class ProtectEvents extends EventEmitter {
   }
 
   // Motion event processing from UniFi Protect.
-  public motionEventHandler(protectDevice: ProtectDevice, detectedObjects: string[] = [], metadata?: ProtectEventMetadata): void {
+  public motionEventHandler(protectDevice: HikvisionDevice, detectedObjects: string[] = [], metadata?: ProtectEventMetadata): void {
 
     // Only notify the user if we have a motion sensor and it's active.
     const motionService = protectDevice.accessory.getService(this.hap.Service.MotionSensor);
@@ -285,7 +285,7 @@ export class ProtectEvents extends EventEmitter {
   }
 
   // Motion event delivery to HomeKit.
-  private motionEventDelivery(protectDevice: ProtectDevice, motionService: Service, detectedObjects: string[], metadata: ProtectEventMetadata = {}): void {
+  private motionEventDelivery(protectDevice: HikvisionDevice, motionService: Service, detectedObjects: string[], metadata: ProtectEventMetadata = {}): void {
 
     // If we have disabled motion events, we're done here.
     if(protectDevice.accessory.context.detectMotion === false) {
@@ -300,7 +300,7 @@ export class ProtectEvents extends EventEmitter {
       motionService.updateCharacteristic(this.hap.Characteristic.MotionDetected, true);
 
       // If we have a motion trigger switch configured, update it.
-      protectDevice.accessory.getServiceById(this.hap.Service.Switch, ProtectReservedNames.SWITCH_MOTION_TRIGGER)?.updateCharacteristic(this.hap.Characteristic.On, true);
+      protectDevice.accessory.getServiceById(this.hap.Service.Switch, HikvisionReservedNames.SWITCH_MOTION_TRIGGER)?.updateCharacteristic(this.hap.Characteristic.On, true);
 
       // Publish the motion event to MQTT, if the user has configured it.
       this.nvr.mqtt?.publish(protectDevice.ufp.mac, "motion", "true");
@@ -322,7 +322,7 @@ export class ProtectEvents extends EventEmitter {
       motionService.updateCharacteristic(this.hap.Characteristic.MotionDetected, false);
 
       // If we have a motion trigger switch configured, update it.
-      protectDevice.accessory.getServiceById(this.hap.Service.Switch, ProtectReservedNames.SWITCH_MOTION_TRIGGER)
+      protectDevice.accessory.getServiceById(this.hap.Service.Switch, HikvisionReservedNames.SWITCH_MOTION_TRIGGER)
         ?.updateCharacteristic(this.hap.Characteristic.On, false);
 
       protectDevice.log.debug("Resetting motion event.");
@@ -373,7 +373,7 @@ export class ProtectEvents extends EventEmitter {
       if(!this.eventTimers.has(key)) {
 
         // These sensors only get triggered if they actually exist on the accessory.
-        protectDevice.accessory.getServiceById(this.hap.Service.ContactSensor, ProtectReservedNames.CONTACT_MOTION_SMARTDETECT + "." + event.type)?.
+        protectDevice.accessory.getServiceById(this.hap.Service.ContactSensor, HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT + "." + event.type)?.
           updateCharacteristic(this.hap.Characteristic.ContactSensorState, this.hap.Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
 
         // Publish the smart detection event to MQTT, if the user has configured it.
@@ -394,7 +394,7 @@ export class ProtectEvents extends EventEmitter {
       this.eventTimers.set(key, setTimeout(() => {
 
         // Reset our smart detection contact sensor.
-        protectDevice.accessory.getServiceById(this.hap.Service.ContactSensor, ProtectReservedNames.CONTACT_MOTION_SMARTDETECT + "." + event.type)?.
+        protectDevice.accessory.getServiceById(this.hap.Service.ContactSensor, HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT + "." + event.type)?.
           updateCharacteristic(this.hap.Characteristic.ContactSensorState, this.hap.Characteristic.ContactSensorState.CONTACT_DETECTED);
 
         // Publish the smart detection event to MQTT, if the user has configured it.
@@ -418,7 +418,7 @@ export class ProtectEvents extends EventEmitter {
           if(!this.eventTimers.has(plateKey)) {
 
             protectDevice.accessory.getServiceById(this.hap.Service.ContactSensor,
-              ProtectReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "." + plate)?.
+              HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "." + plate)?.
               updateCharacteristic(this.hap.Characteristic.ContactSensorState, this.hap.Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
           } else {
 
@@ -429,7 +429,7 @@ export class ProtectEvents extends EventEmitter {
           this.eventTimers.set(plateKey, setTimeout(() => {
 
             protectDevice.accessory.getServiceById(this.hap.Service.ContactSensor,
-              ProtectReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "." + plate)?.
+              HikvisionReservedNames.CONTACT_MOTION_SMARTDETECT_LICENSE + "." + plate)?.
               updateCharacteristic(this.hap.Characteristic.ContactSensorState, this.hap.Characteristic.ContactSensorState.CONTACT_DETECTED);
 
             // Delete the timer from our motion event tracker.
@@ -531,7 +531,7 @@ export class ProtectEvents extends EventEmitter {
   }
 
   // Doorbell event processing from UniFi Protect and delivered to HomeKit.
-  public doorbellEventHandler(protectDevice: ProtectCamera, lastRing: Nullable<number>): void {
+  public doorbellEventHandler(protectDevice: HikvisionCamera, lastRing: Nullable<number>): void {
 
     if(!lastRing) {
 
@@ -560,7 +560,7 @@ export class ProtectEvents extends EventEmitter {
     }
 
     // Check to see if we have a doorbell trigger switch configured. If we do, update it.
-    const triggerService = protectDevice.accessory.getServiceById(this.hap.Service.Switch, ProtectReservedNames.SWITCH_DOORBELL_TRIGGER);
+    const triggerService = protectDevice.accessory.getServiceById(this.hap.Service.Switch, HikvisionReservedNames.SWITCH_DOORBELL_TRIGGER);
 
     if(triggerService) {
 

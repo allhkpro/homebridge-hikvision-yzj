@@ -6,12 +6,12 @@ import type { FfmpegLivestreamProcess, HomebridgePluginLogging, Nullable } from 
 import { PROTECT_LIVESTREAM_API_IDR_INTERVAL, PROTECT_SEGMENT_RESOLUTION } from "./settings.js";
 import { isKeyframe, runWithTimeout } from "homebridge-plugin-utils";
 import { EventEmitter } from "node:events";
-import type { ProtectCamera } from "./devices/index.js";
-import type { ProtectLivestream } from "unifi-protect";
+import type { HikvisionCamera } from "./devices/index.js";
+import type { HikvisionLivestream } from "unifi-protect";
 import type { RtspEntry } from "./devices/protect-camera.js";
 
 // UniFi Protect livestream timeshift buffer.
-export class ProtectTimeshiftBuffer extends EventEmitter {
+export class HikvisionTimeshiftBuffer extends EventEmitter {
 
   private _buffer: Buffer[];
   private _isStarted: boolean;
@@ -21,13 +21,13 @@ export class ProtectTimeshiftBuffer extends EventEmitter {
   private _pendingDiscontinuity: boolean;
   private _segmentLength: number;
   private eventHandlers: Record<string, ((segment: Buffer) => void) | (() => void)>;
-  private livestream?: FfmpegLivestreamProcess | ProtectLivestream;
+  private livestream?: FfmpegLivestreamProcess | HikvisionLivestream;
   private readonly log: HomebridgePluginLogging;
-  private readonly protectCamera: ProtectCamera;
+  private readonly protectCamera: HikvisionCamera;
   private rtspEntry?: RtspEntry;
   private segmentCount: number;
 
-  constructor(protectCamera: ProtectCamera) {
+  constructor(protectCamera: HikvisionCamera) {
 
     // Initialize the event emitter.
     super();

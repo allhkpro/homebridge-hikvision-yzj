@@ -6,27 +6,27 @@ import type { API, HAP, PlatformAccessory } from "homebridge";
 import { type HomebridgePluginLogging, MqttClient, type Nullable, retry, sanitizeName, sleep } from "homebridge-plugin-utils";
 import { PLATFORM_NAME, PLUGIN_NAME, PROTECT_CONTROLLER_REFRESH_INTERVAL, PROTECT_CONTROLLER_RETRY_INTERVAL, PROTECT_M3U_PLAYLIST_PORT,
   PROTECT_NVR_REBOOT_INTERVAL, PROTECT_NVR_REBOOT_MIN_INTERVAL, PROTECT_NVR_REBOOT_RECONNECT_DELAY } from "./settings.js";
-import { ProtectCamera, ProtectChime, type ProtectDevice, ProtectDoorbell, ProtectLight, ProtectLiveviews, ProtectNvrSystemInfo, ProtectSensor,
+import { HikvisionCamera, ProtectChime, type HikvisionDevice, HikvisionDoorbell, ProtectLight, ProtectLiveviews, HikvisionNvrSystemInfo, ProtectSensor,
   ProtectViewer } from "./devices/index.js";
-import { ProtectDeviceCategories, exhaustiveGuard } from "./protect-types.js";
-import type { ProtectDeviceConfigTypes, ProtectDeviceTypes, ProtectDevices } from "./protect-types.js";
+import { ProtectDeviceCategories, exhaustiveGuard } from "./hikvision-types.js";
+import type { ProtectDeviceConfigTypes, HikvisionDeviceTypes, ProtectDevices } from "./hikvision-types.js";
 import { APIEvent } from "homebridge";
 import { ProtectApi } from "unifi-protect";
-import { ProtectEvents } from "./protect-events.js";
+import { HikvisionEvents } from "./hikvision-events.js";
 import type { ProtectNvrConfig } from "unifi-protect";
-import type { ProtectNvrOptions } from "./protect-options.js";
-import type { ProtectPlatform } from "./protect-platform.js";
+import type { HikvisionNvrOptions } from "./hikvision-options.js";
+import type { HikvisionPlatform } from "./hikvision-platform.js";
 import http from "node:http";
 import util from "node:util";
 
-export class ProtectNvr {
+export class HikvisionNvr {
 
   private api: API;
   private bootstrapRefreshTimer: Nullable<NodeJS.Timeout>;
-  public readonly config: ProtectNvrOptions;
+  public readonly config: HikvisionNvrOptions;
   public readonly configuredDevices: Map<string, ProtectDevices>;
   private deviceRemovalQueue: Map<string, number>;
-  public readonly events: ProtectEvents;
+  public readonly events: HikvisionEvents;
   private featureLog: Record<string, boolean>;
   private hap: HAP;
   private liveviews: Nullable<ProtectLiveviews>;
@@ -35,13 +35,13 @@ export class ProtectNvr {
   public mqtt: Nullable<MqttClient>;
   private name: string;
   private nvrRebootTimer: Nullable<NodeJS.Timeout>;
-  public readonly platform: ProtectPlatform;
-  public systemInfo: Nullable<ProtectNvrSystemInfo>;
+  public readonly platform: HikvisionPlatform;
+  public systemInfo: Nullable<HikvisionNvrSystemInfo>;
   public ufp: ProtectNvrConfig;
   public readonly ufpApi: ProtectApi;
   private unsupportedDevices: Record<string, boolean>;
 
-  constructor(platform: ProtectPlatform, nvrOptions: ProtectNvrOptions) {
+  constructor(platform: HikvisionPlatform, nvrOptions: HikvisionNvrOptions) {
 
     this.api = platform.api;
     this.bootstrapRefreshTimer = null;
@@ -88,7 +88,7 @@ export class ProtectNvr {
     };
 
     // Initialize our UniFi Protect event handler.
-    this.events = new ProtectEvents(this);
+    this.events = new HikvisionEvents(this);
 
     // Validate our Protect address and login information.
     if(!nvrOptions.address || !nvrOptions.username || !nvrOptions.password) {
@@ -240,7 +240,7 @@ export class ProtectNvr {
     this.liveviews = new ProtectLiveviews(this);
 
     // Initialize our NVR system information.
-    this.systemInfo = new ProtectNvrSystemInfo(this);
+    this.systemInfo = new HikvisionNvrSystemInfo(this);
 
     // Initialize MQTT, if needed.
     if(!this.mqtt && this.config.mqttUrl) {
@@ -417,8 +417,8 @@ export class ProtectNvr {
   }
 
   // Reconfigure a camera as a doorbell. Cameras and doorbells share the same modelKey in Protect...the only differentiator is featureFlags.isDoorbell, which may not be
-  // populated when the device is first adopted. We tear down the ProtectCamera instance and replace it with a ProtectDoorbell against the same HomeKit accessory.
-  public reconfigureAsDoorbell(protectDevice: ProtectDevice): void {
+  // populated when the device is first adopted. We tear down the HikvisionCamera instance and replace it with a HikvisionDoorbell against the same HomeKit accessory.
+  public reconfigureAsDoorbell(protectDevice: HikvisionDevice): void {
 
     // Tear down the existing device instance...listeners, timers, HKSV, and livestream resources.
     protectDevice.cleanup();
@@ -429,7 +429,7 @@ export class ProtectNvr {
   }
 
   // Create instances of Protect device types in our plugin.
-  private addProtectDevice(accessory: PlatformAccessory, device: ProtectDeviceConfigTypes): Nullable<ProtectDevice> {
+  private addProtectDevice(accessory: PlatformAccessory, device: ProtectDeviceConfigTypes): Nullable<HikvisionDevice> {
 
     const deviceName = device.name ?? device.marketName;
 
@@ -440,10 +440,10 @@ export class ProtectNvr {
         // We have a UniFi Protect camera or doorbell.
         if(device.featureFlags.isDoorbell) {
 
-          this.configuredDevices.set(accessory.UUID, new ProtectDoorbell(this, device, accessory));
+          this.configuredDevices.set(accessory.UUID, new HikvisionDoorbell(this, device, accessory));
         } else {
 
-          this.configuredDevices.set(accessory.UUID, new ProtectCamera(this, device, accessory));
+          this.configuredDevices.set(accessory.UUID, new HikvisionCamera(this, device, accessory));
         }
 
         break;
@@ -893,9 +893,9 @@ export class ProtectNvr {
   }
 
   // Return all devices of a particular modelKey.
-  private devices<T extends keyof ProtectDeviceTypes>(model?: T): ProtectDeviceTypes[T][] {
+  private devices<T extends keyof HikvisionDeviceTypes>(model?: T): HikvisionDeviceTypes[T][] {
 
-    return [...this.configuredDevices.values()].filter(device => device.ufp.modelKey === model) as ProtectDeviceTypes[T][];
+    return [...this.configuredDevices.values()].filter(device => device.ufp.modelKey === model) as HikvisionDeviceTypes[T][];
   }
 
   // Return the Protect device object based on it's unique device identifier, if it exists.

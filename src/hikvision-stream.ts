@@ -12,12 +12,12 @@ import { AudioRecordingCodecType, AudioRecordingSamplerate, AudioStreamingCodecT
 import { BackpressureWriter, FfmpegOptions, FfmpegStreamingProcess, HKSV_FRAGMENT_LENGTH, HOMEKIT_IDR_INTERVAL, type HomebridgePluginLogging,
   type HomebridgeStreamingDelegate, type Nullable, RtpDemuxer, formatBps } from "homebridge-plugin-utils";
 import { PROTECT_HKSV_TIMESHIFT_BUFFER_MAXDURATION, PROTECT_LIVESTREAM_API_IDR_INTERVAL } from "./settings.js";
-import type { ProtectCamera } from "./devices/index.js";
-import type { ProtectNvr } from "./protect-nvr.js";
-import type { ProtectPlatform } from "./protect-platform.js";
-import { ProtectRecordingDelegate } from "./protect-record.js";
-import { ProtectReservedNames } from "./protect-types.js";
-import { ProtectSnapshot } from "./protect-snapshot.js";
+import type { HikvisionCamera } from "./devices/index.js";
+import type { HikvisionNvr } from "./hikvision-nvr.js";
+import type { HikvisionPlatform } from "./hikvision-platform.js";
+import { HikvisionRecordingDelegate } from "./hikvision-record.js";
+import { HikvisionReservedNames } from "./hikvision-types.js";
+import { HikvisionSnapshot } from "./hikvision-snapshot.js";
 import { once } from "node:events";
 
 interface OngoingSessionEntry {
@@ -55,28 +55,28 @@ interface SessionInfo {
 }
 
 // Camera streaming delegate implementation for Protect.
-export class ProtectStreamingDelegate implements HomebridgeStreamingDelegate {
+export class HikvisionStreamingDelegate implements HomebridgeStreamingDelegate {
 
   private readonly api: API;
   public controller: CameraController;
   public readonly ffmpegOptions: FfmpegOptions;
   private readonly hap: HAP;
-  public hksv: Nullable<ProtectRecordingDelegate>;
+  public hksv: Nullable<HikvisionRecordingDelegate>;
   public readonly log: HomebridgePluginLogging;
-  private readonly nvr: ProtectNvr;
+  private readonly nvr: HikvisionNvr;
   private ongoingSessions: Map<string, OngoingSessionEntry>;
   private pendingSessions: Map<string, SessionInfo>;
-  public readonly platform: ProtectPlatform;
-  public readonly protectCamera: ProtectCamera;
+  public readonly platform: HikvisionPlatform;
+  public readonly protectCamera: HikvisionCamera;
   private probesizeOverride: number;
   private probesizeOverrideCount: number;
   private probesizeOverrideTimeout?: NodeJS.Timeout;
-  private snapshot: ProtectSnapshot;
+  private snapshot: HikvisionSnapshot;
   public verboseFfmpeg: boolean;
   private abTest = false;
 
   // Create an instance of a HomeKit streaming delegate.
-  constructor(protectCamera: ProtectCamera, resolutions: [number, number, number][]) {
+  constructor(protectCamera: HikvisionCamera, resolutions: [number, number, number][]) {
 
     this.api = protectCamera.api;
     this.hap = protectCamera.api.hap;
@@ -114,11 +114,11 @@ export class ProtectStreamingDelegate implements HomebridgeStreamingDelegate {
     // Setup for HKSV, if enabled.
     if(this.protectCamera.isHksvCapable) {
 
-      this.hksv = new ProtectRecordingDelegate(protectCamera);
+      this.hksv = new HikvisionRecordingDelegate(protectCamera);
     }
 
     // Configure our snapshot handler.
-    this.snapshot = new ProtectSnapshot(protectCamera);
+    this.snapshot = new HikvisionSnapshot(protectCamera);
 
     // Setup for our camera controller.
     const options: CameraControllerOptions = {
@@ -526,7 +526,7 @@ export class ProtectStreamingDelegate implements HomebridgeStreamingDelegate {
     // If we are streaming the package camera, and it's dark outside, activate the flashlight on the camera.
     if("packageCamera" in this.protectCamera.accessory.context) {
 
-      flashlightService = this.protectCamera.accessory.getServiceById(this.hap.Service.Lightbulb, ProtectReservedNames.LIGHTBULB_PACKAGE_FLASHLIGHT);
+      flashlightService = this.protectCamera.accessory.getServiceById(this.hap.Service.Lightbulb, HikvisionReservedNames.LIGHTBULB_PACKAGE_FLASHLIGHT);
 
       // If we're already on, we assume the user's activated it and we'll leave it untouched. Otherwise, we'll toggle it on and off when we begin and end streaming.
       if(this.protectCamera.ufp.isDark && flashlightService && !flashlightService.getCharacteristic(this.hap.Characteristic.On).value) {

@@ -4,10 +4,10 @@
  */
 import { PLATFORM_NAME, PLUGIN_NAME } from "./settings.js";
 import type { API } from "homebridge";
-import { ProtectPlatform } from "./protect-platform.js";
+import { HikvisionPlatform } from "./hikvision-platform.js";
 
 // Register our platform with homebridge.
 export default (api: API): void => {
 
-  api.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, ProtectPlatform);
+  api.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, HikvisionPlatform);
 };

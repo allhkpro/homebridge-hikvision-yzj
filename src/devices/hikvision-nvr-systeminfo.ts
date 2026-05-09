@@ -5,18 +5,18 @@
 import { type Nullable, acquireService, sanitizeName, validService } from "homebridge-plugin-utils";
 import { PLATFORM_NAME, PLUGIN_NAME } from "../settings.js";
 import type { PlatformAccessory } from "homebridge";
-import { ProtectBase } from "./protect-device.js";
+import { HikvisionBase } from "./hikvision-device.js";
 import type { ProtectEventPacket } from "unifi-protect";
-import type { ProtectNvr } from "../protect-nvr.js";
+import type { HikvisionNvr } from "../hikvision-nvr.js";
 
-export class ProtectNvrSystemInfo extends ProtectBase {
+export class HikvisionNvrSystemInfo extends HikvisionBase {
 
   private accessory: Nullable<PlatformAccessory> | undefined;
   private eventListener: Nullable<(packet: ProtectEventPacket) => void>;
   private isConfigured: boolean;
 
   // Configure our NVR sensor capability.
-  constructor(nvr: ProtectNvr) {
+  constructor(nvr: HikvisionNvr) {
 
     // Let the base class get us set up.
     super(nvr);

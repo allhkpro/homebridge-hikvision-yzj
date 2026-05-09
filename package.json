@@ -1,20 +1,27 @@
 {
-  "name": "homebridge-unifi-protect",
-  "version": "7.29.0",
-  "displayName": "UniFi Protect",
-  "description": "Homebridge UniFi Protect plugin providing complete HomeKit integration for the entire UniFi Protect ecosystem with full support for most features including HomeKit Secure Video, multiple controllers, blazing fast performance, and much more.",
+  "name": "homebridge-hikvision-yzj",
+  "version": "0.1.0-alpha.0",
+  "displayName": "Hikvision (yzj)",
+  "description": "Homebridge plugin for Hikvision IP cameras and NVRs via local ISAPI — complete HomeKit integration with HKSV recording, motion detection, two-way audio, multi-controller support, and ColorVu illuminator control. Forked from homebridge-unifi-protect by hjdhjd.",
   "author": {
-    "name": "HJD",
-    "url": "https://github.com/hjdhjd"
+    "name": "yzj/allhkpro",
+    "url": "https://github.com/allhkpro"
   },
-  "homepage": "https://github.com/hjdhjd/homebridge-unifi-protect#readme",
-  "license": "ISC",
+  "contributors": [
+    {
+      "name": "HJD",
+      "url": "https://github.com/hjdhjd",
+      "comment": "Original author of homebridge-unifi-protect (ISC) on which this plugin is based"
+    }
+  ],
+  "homepage": "https://github.com/allhkpro/homebridge-hikvision-yzj#readme",
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git://github.com/hjdhjd/homebridge-unifi-protect.git"
+    "url": "git://github.com/allhkpro/homebridge-hikvision-yzj.git"
   },
   "bugs": {
-    "url": "http://github.com/hjdhjd/homebridge-unifi-protect/issues"
+    "url": "http://github.com/allhkpro/homebridge-hikvision-yzj/issues"
   },
   "type": "module",
   "engines": {
@@ -24,48 +31,23 @@
   "keywords": [
     "homebridge",
     "homebridge-plugin",
-    "homebridge-unifi-protect",
+    "homebridge-hikvision",
     "homekit",
     "homekit secure video",
     "hksv",
     "camera",
-    "doorbell",
     "ffmpeg",
-    "ubiquiti",
-    "unifi",
-    "unifi protect",
+    "hikvision",
+    "isapi",
+    "rtsp",
     "motion",
     "motion sensor",
-    "mqtt",
-    "protect",
-    "security",
-    "uck",
-    "uck g2",
-    "uck g2+",
-    "uck gen2",
-    "uck gen2+",
-    "udm",
-    "udm pro",
-    "udm-pro",
-    "unifi camera",
-    "unifi cloud key",
-    "unifi dream machine pro",
-    "unifi ffmpeg",
-    "unifi nvr",
-    "unifi-nvr",
-    "unifios",
-    "ai pro",
-    "g3 bullet",
-    "g3 flex",
-    "g3 instant",
-    "g4 bullet",
-    "g4 doorbell",
-    "g4 flex",
-    "g4 instant",
-    "g4 pro",
-    "g5 pro",
-    "g6 instant",
-    "rtsp"
+    "ipc",
+    "nvr",
+    "acusense",
+    "colorvu",
+    "two-way-audio",
+    "yzj"
   ],
   "scripts": {
     "prebuild": "npm run clean && npm run build-ui",
@@ -82,8 +64,7 @@
     "@homebridge/plugin-ui-utils": "2.2.3",
     "ffmpeg-for-homebridge": "2.2.2",
     "homebridge-plugin-utils": "1.35.0",
-    "undici": "8.0.2",
-    "unifi-protect": "4.29.0"
+    "undici": "8.0.2"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",

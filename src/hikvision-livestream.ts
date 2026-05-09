@@ -4,8 +4,8 @@
  */
 import { FfmpegLivestreamProcess, sleep } from "homebridge-plugin-utils";
 import { PROTECT_SEGMENT_RESOLUTION } from "./settings.js";
-import type { ProtectCamera } from "./devices/index.js";
-import type { ProtectLivestream } from "unifi-protect";
+import type { HikvisionCamera } from "./devices/index.js";
+import type { HikvisionLivestream } from "unifi-protect";
 import type { RtspEntry } from "./devices/protect-camera.js";
 
 const LIVESTREAM_OPTIONS = { chunkSize: 16384, emitTimestamps: true };
@@ -18,8 +18,8 @@ export class LivestreamManager {
   private eventHandlers: Record<string, () => void>;
   private lastSegmentTime: Record<string, number>;
   private lenses: Record<string, number | undefined>;
-  private livestreams: Record<string, FfmpegLivestreamProcess | ProtectLivestream>;
-  private protectCamera: ProtectCamera;
+  private livestreams: Record<string, FfmpegLivestreamProcess | HikvisionLivestream>;
+  private protectCamera: HikvisionCamera;
   private restartCount: Record<string, number>;
   private restartDelay: Record<string, number>;
   private restarting: Record<string, boolean>;
@@ -29,7 +29,7 @@ export class LivestreamManager {
   private startTime: Record<string, number>;
 
   // Create an instance.
-  constructor(protectCamera: ProtectCamera) {
+  constructor(protectCamera: HikvisionCamera) {
 
     this.channels = {};
     this.eventHandlers = {};
@@ -57,7 +57,7 @@ export class LivestreamManager {
   }
 
   // Retrieve a connection to the livestream API for a given channel.
-  public acquire(rtspEntry: RtspEntry): FfmpegLivestreamProcess | ProtectLivestream {
+  public acquire(rtspEntry: RtspEntry): FfmpegLivestreamProcess | HikvisionLivestream {
 
     const { index } = this.getIndex(rtspEntry);
 
@@ -197,7 +197,7 @@ export class LivestreamManager {
 
       (this.livestreams[index] as FfmpegLivestreamProcess).segmentLength = segmentLength;
       (this.livestreams[index] as FfmpegLivestreamProcess).start();
-    } else if(!(await (this.livestreams[index] as ProtectLivestream).start(this.protectCamera.ufp.id, channel,
+    } else if(!(await (this.livestreams[index] as HikvisionLivestream).start(this.protectCamera.ufp.id, channel,
       { ...LIVESTREAM_OPTIONS, lens, requestId: this.protectCamera.name + ":" + index, segmentLength }))) {
 
       // The controller couldn't provide a livestream endpoint...same class of failure as being offline. We defer the retry and let the next attempt go through the full
@@ -272,7 +272,7 @@ export class LivestreamManager {
 
         (this.livestreams[index] as FfmpegLivestreamProcess).segmentLength = segmentLength;
         (this.livestreams[index] as FfmpegLivestreamProcess).start();
-      } else if(!(await (this.livestreams[index] as ProtectLivestream).start(this.protectCamera.ufp.id, channel,
+      } else if(!(await (this.livestreams[index] as HikvisionLivestream).start(this.protectCamera.ufp.id, channel,
         { ...LIVESTREAM_OPTIONS, lens, requestId: this.protectCamera.name + ":" + index, segmentLength }))) {
 
         this.protectCamera.log.error("Unable to access the Protect livestream API: this is typically due to the Protect controller or camera rebooting.");

@@ -6,15 +6,15 @@ import type { API, CharacteristicValue, HAP, PlatformAccessory, Service, WithUUI
 import { type HomebridgePluginLogging, type Nullable, acquireService, sanitizeName, validService } from "homebridge-plugin-utils";
 import { PROTECT_MOTION_DURATION, PROTECT_OCCUPANCY_DURATION} from "../settings.js";
 import type { ProtectApi, ProtectCameraConfig, ProtectEventPacket, ProtectNvrConfig } from "unifi-protect";
-import { type ProtectDeviceConfigTypes, ProtectReservedNames } from "../protect-types.js";
-import type { ProtectNvr } from "../protect-nvr.js";
-import type { ProtectPlatform } from "../protect-platform.js";
+import { type ProtectDeviceConfigTypes, HikvisionReservedNames } from "../hikvision-types.js";
+import type { HikvisionNvr } from "../hikvision-nvr.js";
+import type { HikvisionPlatform } from "../hikvision-platform.js";
 import util from "node:util";
 
-const RESERVED_NAMES = new Set(Object.values(ProtectReservedNames).map(x => x.toUpperCase()));
+const RESERVED_NAMES = new Set(Object.values(HikvisionReservedNames).map(x => x.toUpperCase()));
 
 // Device-specific options and settings.
-export interface ProtectHints {
+export interface HikvisionHints {
 
   crop: boolean;
   cropOptions: {
@@ -53,18 +53,18 @@ export interface ProtectHints {
   twoWayAudioDirect: boolean;
 }
 
-export abstract class ProtectBase {
+export abstract class HikvisionBase {
 
   public readonly api: API;
   private debug: (message: string, ...parameters: unknown[]) => void;
   protected readonly hap: HAP;
   public readonly log: HomebridgePluginLogging;
-  public readonly nvr: ProtectNvr;
+  public readonly nvr: HikvisionNvr;
   public ufpApi: ProtectApi;
-  public readonly platform: ProtectPlatform;
+  public readonly platform: HikvisionPlatform;
 
   // The constructor initializes key variables and calls configureDevice().
-  constructor(nvr: ProtectNvr) {
+  constructor(nvr: HikvisionNvr) {
 
     this.api = nvr.platform.api;
     this.debug = nvr.platform.debug.bind(this);
@@ -127,22 +127,22 @@ export abstract class ProtectBase {
   }
 }
 
-export abstract class ProtectDevice extends ProtectBase {
+export abstract class HikvisionDevice extends HikvisionBase {
 
   public accessory!: PlatformAccessory;
-  public hints: ProtectHints;
+  public hints: HikvisionHints;
   protected listeners: Map<string, (packet: ProtectEventPacket) => void>;
   protected timers: Map<string, NodeJS.Timeout>;
   public ufp: ProtectDeviceConfigTypes;
 
   // The constructor initializes key variables and calls configureDevice().
-  constructor(nvr: ProtectNvr, accessory: PlatformAccessory) {
+  constructor(nvr: HikvisionNvr, accessory: PlatformAccessory) {
 
     // Call the constructor of our base class.
     super(nvr);
 
     this.accessory = accessory;
-    this.hints = {} as ProtectHints;
+    this.hints = {} as HikvisionHints;
     this.listeners = new Map();
     this.timers = new Map();
     this.ufp = {} as ProtectDeviceConfigTypes;
@@ -371,7 +371,7 @@ export abstract class ProtectDevice extends ProtectBase {
   private configureMotionSwitch(isEnabled = true): boolean {
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Switch, isEnabled && this.hasFeature("Motion.Switch"), ProtectReservedNames.SWITCH_MOTION_SENSOR)) {
+    if(!this.validService(this.hap.Service.Switch, isEnabled && this.hasFeature("Motion.Switch"), HikvisionReservedNames.SWITCH_MOTION_SENSOR)) {
 
       // If we disable the switch, make sure we fully reset it's state. Otherwise, we can end up in a situation (e.g. liveview switches) where we have disabled motion
       // detection with no meaningful way to enable it again.
@@ -381,7 +381,7 @@ export abstract class ProtectDevice extends ProtectBase {
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Motion Events", ProtectReservedNames.SWITCH_MOTION_SENSOR);
+    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Motion Events", HikvisionReservedNames.SWITCH_MOTION_SENSOR);
 
     // Fail gracefully.
     if(!service) {
@@ -421,13 +421,13 @@ export abstract class ProtectDevice extends ProtectBase {
   private configureMotionTrigger(isEnabled = true): boolean {
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Switch, isEnabled && this.hasFeature("Motion.Trigger"), ProtectReservedNames.SWITCH_MOTION_TRIGGER)) {
+    if(!this.validService(this.hap.Service.Switch, isEnabled && this.hasFeature("Motion.Trigger"), HikvisionReservedNames.SWITCH_MOTION_TRIGGER)) {
 
       return false;
     }
 
     // Acquire the service.
-    const triggerService = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Motion Trigger", ProtectReservedNames.SWITCH_MOTION_TRIGGER);
+    const triggerService = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Motion Trigger", HikvisionReservedNames.SWITCH_MOTION_TRIGGER);
 
     // Fail gracefully.
     if(!triggerService) {
@@ -438,7 +438,7 @@ export abstract class ProtectDevice extends ProtectBase {
     }
 
     const motionService = this.accessory.getService(this.hap.Service.MotionSensor);
-    const switchService = this.accessory.getServiceById(this.hap.Service.Switch, ProtectReservedNames.SWITCH_MOTION_SENSOR);
+    const switchService = this.accessory.getServiceById(this.hap.Service.Switch, HikvisionReservedNames.SWITCH_MOTION_SENSOR);
 
     // Activate or deactivate motion detection.
     triggerService.getCharacteristic(this.hap.Characteristic.On).onGet(() => !!motionService?.getCharacteristic(this.hap.Characteristic.MotionDetected).value);
@@ -550,13 +550,13 @@ export abstract class ProtectDevice extends ProtectBase {
   protected configureStatusLedSwitch(isEnabled = true): boolean {
 
     // Validate whether we should have this service enabled.
-    if(!this.validService(this.hap.Service.Switch, isEnabled && this.hasFeature("Device.StatusLed.Switch"), ProtectReservedNames.SWITCH_STATUS_LED)) {
+    if(!this.validService(this.hap.Service.Switch, isEnabled && this.hasFeature("Device.StatusLed.Switch"), HikvisionReservedNames.SWITCH_STATUS_LED)) {
 
       return false;
     }
 
     // Acquire the service.
-    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Status Indicator", ProtectReservedNames.SWITCH_STATUS_LED);
+    const service = this.acquireService(this.hap.Service.Switch, this.accessoryName + " Status Indicator", HikvisionReservedNames.SWITCH_STATUS_LED);
 
     // Fail gracefully.
     if(!service) {

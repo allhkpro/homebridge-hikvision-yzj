@@ -3,7 +3,7 @@
  * protect-types.ts: Interface and type definitions for UniFi Protect.
  */
 
-import type { ProtectCamera, ProtectChime, ProtectDoorbell, ProtectLight, ProtectSensor, ProtectViewer } from "./devices/index.js";
+import type { HikvisionCamera, ProtectChime, HikvisionDoorbell, ProtectLight, ProtectSensor, ProtectViewer } from "./devices/index.js";
 import type { ProtectCameraConfig, ProtectChimeConfig, ProtectLightConfig, ProtectSensorConfig, ProtectViewerConfig } from "unifi-protect";
 
 // Compile-time exhaustiveness check for discriminated unions. When all cases of a union are handled in a switch statement, TypeScript narrows the remaining type to
@@ -13,9 +13,9 @@ import type { ProtectCameraConfig, ProtectChimeConfig, ProtectLightConfig, Prote
 export function exhaustiveGuard(_value: never): void {}
 
 // Protect device categories that we support and the classes they correspond to.
-export interface ProtectDeviceTypes {
+export interface HikvisionDeviceTypes {
 
-  camera: ProtectCamera;
+  camera: HikvisionCamera;
   chime: ProtectChime;
   light: ProtectLight;
   sensor: ProtectSensor;
@@ -24,10 +24,10 @@ export interface ProtectDeviceTypes {
 
 export const ProtectDeviceCategories = [ "camera", "chime", "light", "sensor", "viewer" ];
 export type ProtectDeviceConfigTypes = ProtectCameraConfig | ProtectChimeConfig | ProtectLightConfig | ProtectSensorConfig | ProtectViewerConfig;
-export type ProtectDevices = ProtectCamera | ProtectChime | ProtectDoorbell | ProtectLight | ProtectSensor | ProtectViewer;
+export type ProtectDevices = HikvisionCamera | ProtectChime | HikvisionDoorbell | ProtectLight | ProtectSensor | ProtectViewer;
 
 // HBUP reserved names.
-export enum ProtectReservedNames {
+export enum HikvisionReservedNames {
 
   // Manage our contact sensor types.
   CONTACT_AUTHSENSOR = "ContactAuthSensor",

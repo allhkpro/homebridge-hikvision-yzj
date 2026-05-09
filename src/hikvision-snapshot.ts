@@ -5,24 +5,24 @@
 import type { API, HAP, SnapshotRequest } from "homebridge";
 import { FfmpegExec, type HomebridgePluginLogging, type Nullable, runWithTimeout } from "homebridge-plugin-utils";
 import { PROTECT_LIVESTREAM_API_IDR_INTERVAL, PROTECT_SNAPSHOT_CACHE_MAXAGE } from "./settings.js";
-import type { ProtectCamera } from "./devices/index.js";
-import type { ProtectNvr } from "./protect-nvr.js";
-import type { ProtectPlatform } from "./protect-platform.js";
+import type { HikvisionCamera } from "./devices/index.js";
+import type { HikvisionNvr } from "./hikvision-nvr.js";
+import type { HikvisionPlatform } from "./hikvision-platform.js";
 
 // Camera snapshot class for Protect.
-export class ProtectSnapshot {
+export class HikvisionSnapshot {
 
   private _cachedSnapshot: Nullable<{ image: Buffer; time: number }>;
   private _snapshotInFlight: Nullable<Promise<Nullable<Buffer>>>;
   private readonly api: API;
   private readonly hap: HAP;
   public readonly log: HomebridgePluginLogging;
-  private readonly nvr: ProtectNvr;
-  public readonly platform: ProtectPlatform;
-  public readonly protectCamera: ProtectCamera;
+  private readonly nvr: HikvisionNvr;
+  public readonly platform: HikvisionPlatform;
+  public readonly protectCamera: HikvisionCamera;
 
   // Create an instance of a HomeKit streaming delegate.
-  constructor(protectCamera: ProtectCamera) {
+  constructor(protectCamera: HikvisionCamera) {
 
     this.api = protectCamera.api;
     this.hap = protectCamera.api.hap;
