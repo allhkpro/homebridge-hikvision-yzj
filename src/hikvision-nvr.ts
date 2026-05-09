@@ -6,9 +6,8 @@ import type { API, HAP, PlatformAccessory } from "homebridge";
 import { type HomebridgePluginLogging, MqttClient, type Nullable, retry, sanitizeName, sleep } from "homebridge-plugin-utils";
 import { PLATFORM_NAME, PLUGIN_NAME, PROTECT_CONTROLLER_REFRESH_INTERVAL, PROTECT_CONTROLLER_RETRY_INTERVAL, PROTECT_M3U_PLAYLIST_PORT,
   PROTECT_NVR_REBOOT_INTERVAL, PROTECT_NVR_REBOOT_MIN_INTERVAL, PROTECT_NVR_REBOOT_RECONNECT_DELAY } from "./settings.js";
-import { HikvisionCamera, ProtectChime, type HikvisionDevice, HikvisionDoorbell, ProtectLight, ProtectLiveviews, HikvisionNvrSystemInfo, ProtectSensor,
-  ProtectViewer } from "./devices/index.js";
-import { ProtectDeviceCategories, exhaustiveGuard } from "./hikvision-types.js";
+import { HikvisionCamera, type HikvisionDevice, HikvisionDoorbell, HikvisionNvrSystemInfo,
+} from "./devices/index.js";import { ProtectDeviceCategories, exhaustiveGuard } from "./hikvision-types.js";
 import type { ProtectDeviceConfigTypes, HikvisionDeviceTypes, ProtectDevices } from "./hikvision-types.js";
 import { APIEvent } from "homebridge";
 import { ProtectApi } from "unifi-protect";
@@ -29,7 +28,7 @@ export class HikvisionNvr {
   public readonly events: HikvisionEvents;
   private featureLog: Record<string, boolean>;
   private hap: HAP;
-  private liveviews: Nullable<ProtectLiveviews>;
+  private liveviews: Nullable<unknown>; // TODO yzj-replace: was UniFi liveviews
   public readonly log: HomebridgePluginLogging;
   public logApiErrors: boolean;
   public mqtt: Nullable<MqttClient>;
@@ -236,11 +235,6 @@ export class HikvisionNvr {
     // Configure any NVR-specific settings.
     this.configureNvr();
 
-    // Initialize our liveviews.
-    this.liveviews = new ProtectLiveviews(this);
-
-    // Initialize our NVR system information.
-    this.systemInfo = new HikvisionNvrSystemInfo(this);
 
     // Initialize MQTT, if needed.
     if(!this.mqtt && this.config.mqttUrl) {
@@ -448,39 +442,11 @@ export class HikvisionNvr {
 
         break;
 
-      case "chime":
-
-        // We have a UniFi Protect chime.
-        this.configuredDevices.set(accessory.UUID, new ProtectChime(this, device, accessory));
-
-        break;
-
-      case "light":
-
-        // We have a UniFi Protect light.
-        this.configuredDevices.set(accessory.UUID, new ProtectLight(this, device, accessory));
-
-        break;
-
-      case "sensor":
-
-        // We have a UniFi Protect sensor.
-        this.configuredDevices.set(accessory.UUID, new ProtectSensor(this, device, accessory));
-
-        break;
-
-      case "viewer":
-
-        // We have a UniFi Protect viewer.
-        this.configuredDevices.set(accessory.UUID, new ProtectViewer(this, device, accessory));
-
-        break;
-
       default:
 
-        // Ensure we handle every device type the Protect API can send us. If a new device category is added upstream, this will flag it at compile time rather
-        // than silently ignoring it at runtime.
-        exhaustiveGuard(device);
+        // We removed UniFi-only device classes (chime/light/sensor/viewer) in fork.
+        // exhaustiveGuard removed for now — re-add when we replace ProtectDeviceConfigTypes
+        // with our own union in W3.
         this.log.error("Unknown device class detected for %s.", deviceName);
 
         return null;
@@ -596,22 +562,7 @@ export class HikvisionNvr {
     // Remove Protect devices that are no longer found on this Protect NVR, but we still have in HomeKit.
     this.cleanupDevices();
 
-    // Configure our chime accessories.
-    for(const chime of this.devices("chime")) {
-
-      chime.updateDevice();
-    }
-
-    // Configure our liveview-based accessories.
-    this.liveviews?.configureLiveviews();
-
-    // Update our viewer accessories.
-    for(const viewer of this.devices("viewer")) {
-
-      viewer.updateDevice();
-    }
-
-    // Update our device information.
+    // Configure our chime accessories.    // Configure our liveview-based accessories.    // Update our viewer accessories.    // Update our device information.
     for(const device of this.devicelist) {
 
       device.configureInfo();

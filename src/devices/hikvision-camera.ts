@@ -7,8 +7,8 @@ import type { DeepPartial, ProtectCameraChannelConfig, ProtectCameraConfig, Prot
 import { type Nullable, toStartCase } from "homebridge-plugin-utils";
 import { LivestreamManager } from "../hikvision-livestream.js";
 import type { MessageSwitchInterface } from "./hikvision-doorbell.js";
+import { ProtectCameraPackage } from "./hikvision-camera-package.js";
 import { PROTECT_FFMPEG_AUDIO_FILTER_FFTNR } from "../settings.js";
-import type { ProtectCameraPackage } from "./hikvision-camera-package.js";
 import { HikvisionDevice } from "./hikvision-device.js";
 import type { HikvisionNvr } from "../hikvision-nvr.js";
 import { HikvisionReservedNames } from "../hikvision-types.js";
@@ -44,8 +44,8 @@ export class HikvisionCamera extends HikvisionDevice {
   private isTampered: boolean;
   public detectLicensePlate: string[];
   public readonly livestream: LivestreamManager;
-  public messageSwitches: Map<string, MessageSwitchInterface>;
   public packageCamera?: Nullable<ProtectCameraPackage>;
+  public messageSwitches: Map<string, MessageSwitchInterface>;
   private rtspEntries: RtspEntry[];
   public stream?: HikvisionStreamingDelegate;
   public ufp: ProtectCameraConfig;

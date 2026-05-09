@@ -1,10 +1,14 @@
-/* Copyright(C) 2020-2026, HJD (https://github.com/hjdhjd). All rights reserved.
+/* Original work Copyright(C) 2020-2026, HJD (https://github.com/hjdhjd), ISC license.
+ * Modifications Copyright(C) 2026, yzj/allhkpro, MIT license.
  *
- * protect-types.ts: Interface and type definitions for UniFi Protect.
+ * hikvision-types.ts: Interface and type definitions for the Hikvision plugin.
+ *
+ * UniFi-only device classes (chime/light/sensor/viewer) removed in fork.
+ * Doorbell retained because Hikvision DS-KB series has analogous functionality.
  */
 
-import type { HikvisionCamera, ProtectChime, HikvisionDoorbell, ProtectLight, ProtectSensor, ProtectViewer } from "./devices/index.js";
-import type { ProtectCameraConfig, ProtectChimeConfig, ProtectLightConfig, ProtectSensorConfig, ProtectViewerConfig } from "unifi-protect";
+import type { HikvisionCamera, HikvisionDoorbell } from "./devices/index.js";
+import type { ProtectCameraConfig } from "unifi-protect";
 
 // Compile-time exhaustiveness check for discriminated unions. When all cases of a union are handled in a switch statement, TypeScript narrows the remaining type to
 // `never`. Passing it to this function ensures the compiler will flag an error if a new variant is added to the union without a corresponding case. At runtime this is a
@@ -12,19 +16,15 @@ import type { ProtectCameraConfig, ProtectChimeConfig, ProtectLightConfig, Prote
 // eslint-disable-next-line @typescript-eslint/no-empty-function, @typescript-eslint/no-unused-vars
 export function exhaustiveGuard(_value: never): void {}
 
-// Protect device categories that we support and the classes they correspond to.
+// Hikvision device categories that we support and the classes they correspond to.
 export interface HikvisionDeviceTypes {
 
   camera: HikvisionCamera;
-  chime: ProtectChime;
-  light: ProtectLight;
-  sensor: ProtectSensor;
-  viewer: ProtectViewer;
 }
 
-export const ProtectDeviceCategories = [ "camera", "chime", "light", "sensor", "viewer" ];
-export type ProtectDeviceConfigTypes = ProtectCameraConfig | ProtectChimeConfig | ProtectLightConfig | ProtectSensorConfig | ProtectViewerConfig;
-export type ProtectDevices = HikvisionCamera | ProtectChime | HikvisionDoorbell | ProtectLight | ProtectSensor | ProtectViewer;
+export const ProtectDeviceCategories = [ "camera" ] as const;
+export type ProtectDeviceConfigTypes = ProtectCameraConfig;
+export type ProtectDevices = HikvisionCamera | HikvisionDoorbell;
 
 // HBUP reserved names.
 export enum HikvisionReservedNames {
