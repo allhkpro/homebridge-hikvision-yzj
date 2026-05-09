@@ -1283,6 +1283,18 @@ export class HikvisionApi extends EventEmitter {
       "shelteralarm", "facedetection", "PIR", "AcuSense"
     ]);
 
+    // Log non-heartbeat events at info level (heartbeats are videoloss/inactive
+    // every ~5sec — noisy to log). Real motion / smart detect events are rare
+    // enough to log each occurrence.
+    if(event.eventType !== "videoloss") {
+
+      this.log?.info?.("alertStream: %s state=%s ch=%s target=%s",
+        event.eventType,
+        event.eventState ?? "?",
+        event.channelID ?? "?",
+        event.detectionTarget ?? "-");
+    }
+
     if(!motionTypes.has(event.eventType)) {
 
       return;
