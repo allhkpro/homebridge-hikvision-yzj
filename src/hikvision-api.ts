@@ -31,12 +31,66 @@
  */
 
 import { Agent, Dispatcher, fetch, request } from "undici";
+import { EventEmitter } from "node:events";
 import { randomBytes } from "node:crypto";
 import { buildResponse, parseChallenge, type DigestChallenge } from "./hikvision-digest.js";
 import { AlertStreamParser, type AlertStreamEvent } from "./hikvision-alertstream.js";
 
 /** Re-export for callers. */
 export type { AlertStreamEvent as HikvisionEventPacket };
+
+/** Compatibility alias — existing HBUP-derived code uses `ProtectEventPacket`. */
+export type ProtectEventPacket = AlertStreamEvent;
+
+/** Compatibility alias — existing HBUP code expects this name for camera config. */
+export type ProtectCameraConfig = HikvisionCameraConfig;
+
+/** Compatibility alias for NVR config. */
+export type ProtectNvrConfig = HikvisionNvrConfig;
+
+/** Compatibility alias for the API class (HBUP uses `ProtectApi`). */
+export type ProtectApi = HikvisionApi;
+
+/** Compatibility shim for UniFi camera channel config (we don't expose channels[]). */
+export interface ProtectCameraChannelConfig {
+  id: number;
+  isRtspEnabled: boolean;
+  rtspAlias?: string;
+  videoCodec?: string;
+}
+
+/** Compatibility shim — UniFi-style add event payload. We re-use AlertStreamEvent. */
+export type ProtectEventAdd = AlertStreamEvent;
+
+/** Compatibility shim — UniFi LCD doorbell message. Hikvision doorbells don't have LCD. */
+export interface ProtectCameraLcdMessageConfig {
+  type?: string;
+  text?: string;
+  duration?: number;
+}
+
+/** Compatibility shim — UniFi chime config. Hikvision has no equivalent. */
+export interface ProtectChimeConfig {
+  id: string;
+  name: string;
+}
+
+/** Compatibility shim — UniFi known device types. We only support camera. */
+export type ProtectKnownDeviceTypes = "camera";
+
+/** Compatibility shim for UniFi WebSocket livestream class.
+ *
+ *  Hikvision uses RTSP (via FfmpegLivestreamProcess from homebridge-plugin-utils),
+ *  not WebSocket. This type exists only so livestream.ts / timeshift.ts type-check
+ *  during the W3 fork phase. Code branches that construct/use ProtectLivestream are
+ *  dead-code in this plugin and will be deleted in W4. */
+export interface ProtectLivestream {
+  start(cameraId: string, channel: number, lens?: number): Promise<boolean>;
+  stop(): void;
+  on(event: string, listener: (...args: unknown[]) => void): this;
+  off(event: string, listener: (...args: unknown[]) => void): this;
+  removeAllListeners(event?: string): this;
+}
 
 /** Constructor input for `HikvisionApi`. */
 export interface HikvisionApiConfig {
@@ -131,7 +185,7 @@ export class HikvisionAuthError extends Error {
   }
 }
 
-export class HikvisionApi {
+export class HikvisionApi extends EventEmitter {
 
   public readonly host: string;
   public readonly port: number;
@@ -142,12 +196,18 @@ export class HikvisionApi {
   public readonly rtspPathTemplate: string;
   public readonly timeoutMs: number;
 
+  /** UniFi rate-limit flag. Hikvision doesn't throttle ISAPI like UniFi does, so always false.
+   *  Kept for HBUP code-path compatibility. */
+  public readonly isThrottled: boolean = false;
+
   private bootstrapCache: HikvisionBootstrap | null = null;
   private digestState: DigestChallenge | null = null;
   private nc = 0;
   private dispatcher: Dispatcher;
 
   constructor(config: HikvisionApiConfig) {
+
+    super();
 
     this.host = config.host;
     this.port = config.port ?? 80;
@@ -165,6 +225,41 @@ export class HikvisionApi {
       bodyTimeout: this.timeoutMs,
       connect: { rejectUnauthorized: false },
     });
+  }
+
+  /** HBUP-compat alias — `name` getter returns NVR name from cached bootstrap. */
+  public get name(): string {
+
+    return this.bootstrapCache?.nvr.deviceName ?? this.host;
+  }
+
+  /** HBUP-compat — alias for `login()` that doesn't throw on transient errors. */
+  public async getBootstrap(): Promise<boolean> {
+
+    try {
+
+      await this.login();
+
+      return true;
+    } catch {
+
+      return false;
+    }
+  }
+
+  /** HBUP-compat — generic HTTP retrieve. UniFi uses this for /api/system/reboot etc.
+   *  Hikvision equivalent (reboot) is `PUT /ISAPI/System/reboot`. We expose the same
+   *  shape for direct callers but route through our request() with Digest. */
+  public async retrieve(url: string, options: { method?: string; body?: Buffer | string } = {}): Promise<{ ok: boolean; status: number }> {
+
+    // Extract path from absolute URL.
+    const u = new URL(url);
+    const method = options.method ?? "GET";
+    const response = await this.request(method, u.pathname + u.search, options.body);
+
+    await response.body.dump();
+
+    return { ok: response.statusCode >= 200 && response.statusCode < 300, status: response.statusCode };
   }
 
   /** Base URL (no trailing slash). */
